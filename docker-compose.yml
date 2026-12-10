@@ -21,7 +21,9 @@ services:
       - workflow_network
 
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: app-springboot/Dockerfile
     container_name: workflow_app
     ports:
       - "8080:8080"

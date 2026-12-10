@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.procureflow</groupId>
+        <artifactId>procureflow</artifactId>
+        <version>1.0.0</version>
+        <relativePath>..</relativePath>
+    </parent>
+
+    <artifactId>app-osgi</artifactId>
+    <packaging>jar</packaging>
+    <name>app-osgi</name>
+    <description>OSGi wrapper: embeds Apache Felix, then installs and starts base-library and the component bundles.</description>
+
+    <dependencies>
+        <!-- The launcher's own classpath: just the framework it embeds. -->
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.framework</artifactId>
+            <version>${felix-framework.version}</version>
+        </dependency>
+
+        <!-- Everything below is only ever used as a separate bundle file in
+             target/bundles/ (see maven-dependency-plugin below) - never on
+             the launcher's own classpath, so it is excluded from the shaded jar. -->
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.scr</artifactId>
+            <version>${felix-scr.version}</version>
+        </dependency>
+        <!-- API package org.osgi.service.component that Felix SCR itself imports -->
+        <dependency>
+            <groupId>org.osgi</groupId>
+            <artifactId>org.osgi.service.component</artifactId>
+            <version>${osgi-component.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.gogo.runtime</artifactId>
+            <version>${felix-gogo-runtime.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.gogo.shell</artifactId>
+            <version>${felix-gogo-shell.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.felix</groupId>
+            <artifactId>org.apache.felix.gogo.command</artifactId>
+            <version>${felix-gogo-command.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>base-library</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>vendor-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>app-osgi</finalName>
+        <plugins>
+            <!-- Copies every bundle (Felix SCR, Gogo, base-library, vendor-component)
+                 into target/bundles/ so the Launcher can install+start each one. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-bundles</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/bundles</outputDirectory>
+                            <!-- jakarta.persistence-api is only an optional import on base-library (never
+                                 resolved in OSGi, see root README) and animal-sniffer-annotations is a
+                                 leftover transitive of it - neither belongs in the OSGi runtime. -->
+                            <excludeArtifactIds>org.apache.felix.framework,jakarta.persistence-api,animal-sniffer-annotations</excludeArtifactIds>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Builds the runnable launcher jar: Launcher.class + the embedded
+                 Felix framework only. Everything else stays a separate bundle file. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.1</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <artifactSet>
+                                <excludes>
+                                    <exclude>org.apache.felix:org.apache.felix.scr</exclude>
+                                    <exclude>org.apache.felix:org.apache.felix.gogo.runtime</exclude>
+                                    <exclude>org.apache.felix:org.apache.felix.gogo.shell</exclude>
+                                    <exclude>org.apache.felix:org.apache.felix.gogo.command</exclude>
+                                    <exclude>com.procureflow:base-library</exclude>
+                                    <exclude>com.procureflow:vendor-component</exclude>
+                                </excludes>
+                            </artifactSet>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.procureflow.osgi.Launcher</mainClass>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
