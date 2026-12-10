@@ -53,6 +53,11 @@ public class VendorServiceComponent implements VendorService {
     }
 
     @Override
+    public Vendor reinstateVendor(Long id) {
+        return delegate.reinstateVendor(id);
+    }
+
+    @Override
     public Vendor blacklistVendor(Long id, String reason) {
         return delegate.blacklistVendor(id, reason);
     }

@@ -73,7 +73,13 @@ mvn spring-boot:run
 
 Then open Swagger UI: **http://localhost:8080/swagger-ui.html**
 
-Vendor endpoints live under `/api/vendors` (register, approve, reject, rate, suspend, blacklist, get, list, performance-report) alongside the original `/api/auth`, `/api/users` and `/api/workflows` endpoints.
+Vendor endpoints live under `/api/vendors` (register, approve, reject, rate, suspend, reinstate, blacklist, get, list, performance-report) alongside the original `/api/auth`, `/api/users` and `/api/workflows` endpoints. Every Vendor endpoint except `get`/`list` requires a logged-in user with the matching role:
+
+| Action | Role |
+|---|---|
+| register, rate | EMPLOYEE |
+| approve, reject (onboarding decision), suspend, reinstate, performance-report (report) | MANAGER |
+| blacklist | ADMIN |
 
 To stop: `docker compose down` (add `-v` to also delete the database volume).
 
@@ -85,7 +91,7 @@ cd app-osgi
 java -jar target/app-osgi.jar target/bundles
 ```
 
-This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and `vendor-component` as bundles, starts them all, and drops you into an interactive Gogo shell. Useful commands:
+This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and all 5 component bundles, starts them all, and drops you into an interactive Gogo shell. Modules 2-5 are still placeholders with no components of their own, but they're already real, installable OSGi bundles via `bnd-maven-plugin`, so all 5 members show up `ACTIVE` - only `vendor-component` registers an actual service so far. Useful commands:
 
 - `lb` - list all bundles and confirm they're `ACTIVE`
 - `scr:list` - list Declarative Services components and confirm `VendorServiceComponent` is `ACTIVE`
@@ -118,5 +124,5 @@ The brief allowed either keeping the base app's original package (`com.workflow`
 ## Known limitations
 
 - The OSGi version uses an in-memory repository, not PostgreSQL - deliberate, see above.
-- Modules 2-5 are placeholders (empty interface + README describing their use cases) - not yet implemented.
-- Vendor role-based access rules haven't been decided by the group yet, so `/api/vendors/**` is open in `SecurityConfig` for now.
+- Modules 2-5 are placeholders (empty interface + README describing their use cases) - not yet implemented. Their bundles are wired into `app-osgi` and run `ACTIVE`, but register no services yet.
+- Vendor endpoints are now locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.

@@ -40,8 +40,8 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**").permitAll()
                         .requestMatchers("/v3/api-docs/**").permitAll()
                         .requestMatchers("/swagger-ui.html").permitAll()
-                        // Vendor module role rules aren't decided yet - open for now, see vendor-component README.
-                        .requestMatchers("/api/vendors/**").permitAll()
+                        // Vendor endpoints require login; the exact role per action is enforced
+                        // with @PreAuthorize on VendorController, since it varies per endpoint.
 
                         .requestMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
                         .requestMatchers("/api/users/*/deactivate").hasRole("ADMIN")

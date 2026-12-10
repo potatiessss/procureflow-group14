@@ -85,6 +85,14 @@ public class VendorServiceImpl implements VendorService {
     }
 
     @Override
+    public Vendor reinstateVendor(Long id) {
+        Vendor vendor = findVendorById(id);
+        requireStatus(vendor, VendorStatus.SUSPENDED, "reinstated");
+        vendor.setStatus(VendorStatus.APPROVED);
+        return vendorRepository.save(vendor);
+    }
+
+    @Override
     public Vendor blacklistVendor(Long id, String reason) {
         Vendor vendor = findVendorById(id);
         if (vendor.getStatus() == VendorStatus.BLACKLISTED) {

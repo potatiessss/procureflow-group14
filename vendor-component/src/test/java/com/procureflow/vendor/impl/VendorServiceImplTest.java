@@ -93,6 +93,25 @@ class VendorServiceImplTest {
         assertThrows(IllegalStateException.class, () -> service.rateVendor(vendor.getId(), 5));
         assertThrows(IllegalStateException.class, () -> service.suspendVendor(vendor.getId(), "n/a"));
         assertThrows(IllegalStateException.class, () -> service.blacklistVendor(vendor.getId(), "again"));
+        assertThrows(IllegalStateException.class, () -> service.reinstateVendor(vendor.getId()));
+    }
+
+    @Test
+    void onlySuspendedVendorsCanBeReinstated() {
+        Vendor vendor = registerSample();
+        service.approveVendor(vendor.getId());
+
+        assertThrows(IllegalStateException.class, () -> service.reinstateVendor(vendor.getId()));
+    }
+
+    @Test
+    void reinstatingASuspendedVendorReturnsItToApproved() {
+        Vendor vendor = registerSample();
+        service.approveVendor(vendor.getId());
+        service.suspendVendor(vendor.getId(), "quality issue");
+
+        Vendor reinstated = service.reinstateVendor(vendor.getId());
+        assertEquals(VendorStatus.APPROVED, reinstated.getStatus());
     }
 
     @Test

@@ -63,6 +63,29 @@
             <artifactId>vendor-component</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Modules 2-5 are still placeholders (no DS components of their own yet),
+             but each is already a valid, installable OSGi bundle via bnd-maven-plugin -
+             wiring them in here means every member has a real bundle running in Felix. -->
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>purchasing-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>invoice-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>notification-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>workflow-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -112,6 +135,10 @@
                                     <exclude>org.apache.felix:org.apache.felix.gogo.command</exclude>
                                     <exclude>com.procureflow:base-library</exclude>
                                     <exclude>com.procureflow:vendor-component</exclude>
+                                    <exclude>com.procureflow:purchasing-component</exclude>
+                                    <exclude>com.procureflow:invoice-component</exclude>
+                                    <exclude>com.procureflow:notification-component</exclude>
+                                    <exclude>com.procureflow:workflow-component</exclude>
                                 </excludes>
                             </artifactSet>
                             <transformers>

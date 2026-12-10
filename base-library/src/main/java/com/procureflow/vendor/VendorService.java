@@ -18,6 +18,8 @@ public interface VendorService {
 
     Vendor suspendVendor(Long id, String reason);
 
+    Vendor reinstateVendor(Long id);
+
     Vendor blacklistVendor(Long id, String reason);
 
     Vendor getVendor(Long id);
