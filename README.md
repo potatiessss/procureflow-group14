@@ -38,7 +38,6 @@ procureflow/
 └── README.md
 ```
 
-See `CLAUDE.md` (kept local, not committed - see [Team rules](#team-rules)) for the detailed architecture rules behind this structure.
 
 ## The rule that matters most: shared logic, two wrappings
 
