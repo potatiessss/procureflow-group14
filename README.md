@@ -1,288 +1,127 @@
-<h1 align="center"> Workflow Approval Management System</h1>
+# ProcureFlow
 
-<p align="center">
-Production-ready backend system for managing multi-level approval workflows with secure role-based access control, audit trails, and cloud deployment.
-</p>
+ProcureFlow is a procure-to-pay automation platform built for WIF3006 (Component-Based Software Engineering), Universiti Malaya, Semester 1 2026/2027, by Group 14.
 
-<hr/>
+The same business logic is implemented **once**, in plain Java, and wrapped two different ways so the group can compare component models in the final report:
 
-<h2>🌍 Live Production Deployment</h2>
+1. **Spring Boot** (`app-springboot`) - dependency injection via `@Bean`/`@Autowired`, configuration via `application.yml` + profiles, one classloader, a fat JAR.
+2. **OSGi** (`app-osgi`, running on Apache Felix) - dependency injection via Declarative Services (`@Component`/`@Reference`), configuration via bundle manifests, one classloader *per bundle*, services found at runtime through the OSGi service registry.
 
-<p>
-<strong>Swagger UI*:</strong><br/>
-<a href="https://workflow-approval-system-zq0a.onrender.com/swagger-ui.html" target="_blank">
-https://workflow-approval-system-zq0a.onrender.com/swagger-ui.html
-</a>
-</p>
+## What's in this repo
 
-<p>
-<strong>Health Check:</strong><br/>
-<a href="https://workflow-approval-system-zq0a.onrender.com/actuator/health" target="_blank">
-/actuator/health
-</a>
-</p>
+This project started from [DeepsanBhandari/workflow-approval-system](https://github.com/DeepsanBhandari/workflow-approval-system), an approved base app with JWT auth, roles (Employee/Manager/Admin), a multi-level approval workflow and an audit trail. That code now lives inside `app-springboot` under its original package, `com.workflow` (see [Why we kept `com.workflow`](#why-we-kept-comworkflow) below). All credit for that original implementation goes to its author.
 
-<hr/>
+On top of that base, five modules are being added, one per group member:
 
-<h2>Overview</h2>
+| # | Module | Owner | Status |
+|---|--------|-------|--------|
+| 1 | Vendor Management | Melissa (group leader) | **Built** - reference pattern |
+| 2 | Purchase Requisition & Ordering | Saufi Husna | Placeholder |
+| 3 | Invoice Matching & Payment | Ng Yu Heng | Placeholder |
+| 4 | Notification, Audit & Process Analytics | Tiew Yi Xu | Placeholder (modified from base app) |
+| 5 | Workflow & Approval Engine | Aysheh Ahmad | Placeholder (modified from base app) |
 
-<p>
-This system enables organizations to manage structured approval workflows instead of relying on emails or spreadsheets.
-</p>
+## Structure
 
-<ul>
-<li>Employees submit requests</li>
-<li>Managers review at Level 1</li>
-<li>Admins provide final approval</li>
-<li>Full audit tracking of every action</li>
-<li>Strict workflow state transition validation</li>
-</ul>
+```
+procureflow/
+├── pom.xml                   parent POM: Java 17, dependency/plugin versions, lists all modules
+├── base-library/             shared entities, enums, DTOs and service INTERFACES only - plain Java
+├── vendor-component/         Module 1: Vendor Management (built - copy this pattern)
+├── purchasing-component/     Module 2: Purchase Requisition & Ordering (placeholder)
+├── invoice-component/        Module 3: Invoice Matching & Payment (placeholder)
+├── notification-component/   Module 4: Notification, Audit & Process Analytics (placeholder)
+├── workflow-component/       Module 5: Workflow & Approval Engine (placeholder)
+├── app-springboot/           Spring Boot app: the base app (com.workflow) + Spring wiring for the components
+├── app-osgi/                 OSGi launcher: embeds Apache Felix, installs/starts the bundles
+├── docker-compose.yml        PostgreSQL for the Spring Boot version
+└── README.md
+```
 
-<hr/>
 
-<h2>🏗 Architecture</h2>
+## The rule that matters most: shared logic, two wrappings
 
-<ul>
-<li>Layered Architecture (Controller → Service → Repository)</li>
-<li>DTO Pattern using MapStruct</li>
-<li>Stateless JWT Authentication</li>
-<li>PostgreSQL relational database</li>
-<li>Dockerized container setup</li>
-<li>Cloud deployment via Railway</li>
-</ul>
+- **`base-library`** has entities, enums, DTOs and service *interfaces* only. No Spring, no OSGi - plain Java (Lombok and JPA annotations are the only exception, because `app-springboot` needs them for persistence).
+- **Each `*-component`** has the real implementation class (e.g. `VendorServiceImpl`) and a repository interface, also plain Java, with dependencies passed in through the constructor. Each component module *is* the OSGi bundle for that component (via `bnd-maven-plugin`) - the same jar is also just a normal dependency for `app-springboot`.
+- **`app-springboot`** wires everything with Spring: a `@Configuration` class creates the beans, a Spring Data JPA repository backs persistence with PostgreSQL, and a `@RestController` exposes it.
+- **`app-osgi`** wires the *same* implementation classes as OSGi Declarative Services components, backed by a simple in-memory repository (JPA in OSGi is a lot of extra complexity for little benefit at this scale, so this is a deliberate simplification - the report should call this out as a real difference between the two models).
 
-<hr/>
+Walk through `vendor-component` + the Vendor wiring in `app-springboot`/`app-osgi` to see the whole pattern end to end before copying it for your own module.
 
-<h2> Core Features</h2>
+## Prerequisites
 
-<ul>
-<li>Role-Based Access Control (ADMIN, MANAGER, EMPLOYEE)</li>
-<li>Multi-level sequential approval workflow</li>
-<li>Approve / Reject / Request Changes</li>
-<li>Full workflow history & audit trail</li>
-<li>JWT authentication & authorization</li>
-<li>Global exception handling</li>
-<li>Environment-based configuration</li>
-<li>Docker & docker-compose support</li>
-</ul>
+- JDK 17
+- Maven 3.8+
+- Docker (for PostgreSQL, Spring Boot version only - the OSGi version needs nothing but Java/Maven)
 
-<hr/>
+## Build everything
 
-<h2>🛠 Tech Stack</h2>
-
-<table>
-<tr>
-<th>Technology</th>
-<th>Version</th>
-</tr>
-<tr>
-<td>Java</td>
-<td>17</td>
-</tr>
-<tr>
-<td>Spring Boot</td>
-<td>3.2.3</td>
-</tr>
-<tr>
-<td>Spring Security</td>
-<td>Latest</td>
-</tr>
-<tr>
-<td>JWT (JJWT)</td>
-<td>0.11.5</td>
-</tr>
-<tr>
-<td>PostgreSQL</td>
-<td>15</td>
-</tr>
-<tr>
-<td>Maven</td>
-<td>3.x</td>
-</tr>
-<tr>
-<td>Docker</td>
-<td>Latest</td>
-</tr>
-<tr>
-<td>MapStruct</td>
-<td>1.5.5.Final</td>
-</tr>
-<tr>
-<td>Lombok</td>
-<td>1.18.30</td>
-</tr>
-</table>
-
-<hr/>
-
-<h2>🖥 Running Locally (Manual Setup)</h2>
-
-<h3>Prerequisites</h3>
-<ul>
-<li>Java 17</li>
-<li>Maven</li>
-<li>PostgreSQL running locally</li>
-</ul>
-
-<h3>Step 1 — Create Database</h3>
-
-<pre>
-CREATE DATABASE workflow_db;
-</pre>
-
-Default configuration:
-
-<pre>
-Host: localhost
-Port: 5432
-Database: workflow_db
-Username: postgres
-Password: 1234
-</pre>
-
-<h3>Step 2 — Build & Run</h3>
-
-<pre>
+```
 mvn clean install
+```
+
+This compiles all 8 modules and runs every test (business-rule unit tests in `vendor-component`, the base app's existing tests, and a Vendor integration test - all green with no Docker needed, since tests use an in-memory H2 database).
+
+## Run the Spring Boot version
+
+```
+docker compose up -d
+cd app-springboot
 mvn spring-boot:run
-</pre>
+```
 
-Application URL:
+Then open Swagger UI: **http://localhost:8080/swagger-ui.html**
 
-<pre>
-http://localhost:8080
-</pre>
+Vendor endpoints live under `/api/vendors` (register, approve, reject, rate, suspend, reinstate, blacklist, get, list, performance-report) alongside the original `/api/auth`, `/api/users` and `/api/workflows` endpoints. Every Vendor endpoint except `get`/`list` requires a logged-in user with the matching role:
 
-Health Check:
+| Action | Role |
+|---|---|
+| register, rate | EMPLOYEE |
+| approve, reject (onboarding decision), suspend, reinstate, performance-report (report) | MANAGER |
+| blacklist | ADMIN |
 
-<pre>
-http://localhost:8080/actuator/health
-</pre>
+To stop: `docker compose down` (add `-v` to also delete the database volume).
 
-<hr/>
+## Run the OSGi version
 
-<h2>🐳 Run with Docker (Recommended)</h2>
+```
+mvn -pl app-osgi -am clean package
+cd app-osgi
+java -jar target/app-osgi.jar target/bundles
+```
 
-<pre>
-docker-compose up --build
-</pre>
+This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and all 5 component bundles, starts them all, and drops you into an interactive Gogo shell. Modules 2-5 are still placeholders with no components of their own, but they're already real, installable OSGi bundles via `bnd-maven-plugin`, so all 5 members show up `ACTIVE` - only `vendor-component` registers an actual service so far. Useful commands:
 
-Stop containers:
+- `lb` - list all bundles and confirm they're `ACTIVE`
+- `scr:list` - list Declarative Services components and confirm `VendorServiceComponent` is `ACTIVE`
+- `inspect cap service com.procureflow.vendor-component` - confirm `VendorService` is registered in the service registry and see who's using it
+- `stop <bundle-id>` then `scr:list` again - stop the Vendor bundle on its own and watch its service disappear, without touching any other bundle (this is the "swap a component at runtime" behaviour OSGi gives you that Spring Boot doesn't)
+- `start <bundle-id>` - bring it back
+- `stop 0` - shut the whole framework down
 
-<pre>
-docker-compose down
-</pre>
+A small demo component (`VendorLookupDemo`, inside `vendor-component`) looks up `VendorService` purely through the service registry (it never imports the implementation class) and logs what it finds as soon as the framework starts - that's the "service discovery, live" proof for the report.
 
-Remove database volume:
+## Add a new component (copy the Vendor pattern)
 
-<pre>
-docker-compose down -v
-</pre>
+1. Agree your module's method signatures with the group, then fill in the empty interface already waiting for you in `base-library` (`PurchasingService`, `InvoiceService`, `NotificationService` or `WorkflowService`).
+2. Add any entities/enums/DTOs your module needs to `base-library`, in your module's own package (e.g. `com.procureflow.purchasing`).
+3. In your `*-component` module: a repository interface, an in-memory implementation of it, a `*ServiceImpl` with your business rules (plain Java, constructor injection), and JUnit 5 tests using the in-memory repository as a fake.
+4. Add an OSGi wrapper in a `.osgi` sub-package: `@Component(service = YourService.class)` class with an `@Activate` method that builds `new YourServiceImpl(new InMemoryYourRepository())`.
+5. In `app-springboot`: a `@Configuration` class wiring real beans (a JPA-backed repository adapter + your `*ServiceImpl`), and a `@RestController`.
+6. In `app-osgi/pom.xml`: add your component as a dependency so `maven-dependency-plugin` copies its bundle into `target/bundles/` too.
 
-<hr/>
+## Team rules
 
-<h2>☁ Cloud Deployment (Render)</h2>
+- Each member works on their own branch (`module/vendor`, `module/purchasing`, `module/invoice`, `module/notification`, `module/workflow`) and merges through a pull request.
+- Don't edit another member's `*-component` folder.
+- Changes to `base-library` must be announced in the group chat first - everyone depends on it.
 
-<p>
-Deployed using Render with managed PostgreSQL and environment-based configuration.
-</p>
+## Why we kept `com.workflow`
 
-Required environment variables:
+The brief allowed either keeping the base app's original package (`com.workflow`) or moving it to `com.procureflow.legacy`. We kept `com.workflow` as-is: it's a working, already-deployed app (Render, with a Postman collection referencing its routes), and renaming ~45 files across packages, mappers and tests would have been pure risk for zero functional benefit. It now lives inside `app-springboot`, clearly separated from the new `com.procureflow.*` code living alongside it in the same module.
 
-<pre>
-DATABASE_URL=
-DATABASE_USERNAME=
-DATABASE_PASSWORD=
-JWT_SECRET=
-JWT_EXPIRATION_MS=86400000
-DDL_AUTO=update
-</pre>
+## Known limitations
 
-<hr/>
-
-<h2>🔄 API Usage Flow</h2>
-
-<p><strong>Postman collection included:</strong></p>
-
-<pre>
-WorkflowApprovalSystem.postman_collection.json
-</pre>
-
-<h3>1️⃣ Register User</h3>
-<pre>POST /api/auth/register</pre>
-
-<h3>2️⃣ Login</h3>
-<pre>POST /api/auth/login</pre>
-
-Use JWT token in header:
-
-<pre>
-Authorization: Bearer &lt;TOKEN&gt;
-</pre>
-
-<h3>3️⃣ Create Workflow</h3>
-<pre>POST /api/workflows</pre>
-
-<h3>4️⃣ Submit Workflow</h3>
-<pre>POST /api/workflows/{id}/submit</pre>
-
-<h3>5️⃣ Approve / Reject / Request Changes</h3>
-<pre>POST /api/workflows/{id}/approve</pre>
-
-Supported actions:
-<ul>
-<li>APPROVE</li>
-<li>REJECT</li>
-<li>REQUEST_CHANGES</li>
-</ul>
-
-<h3>6️⃣ View Audit History</h3>
-<pre>GET /api/workflows/{id}/history</pre>
-
-<hr/>
-
-<h2>📂 Project Structure</h2>
-
-<pre>
-src/main/java/com/workflow/
- ├── config/
- ├── controller/
- ├── dto/
- ├── entity/
- ├── enums/
- ├── exception/
- ├── mapper/
- ├── repository/
- ├── security/
- └── service/
-</pre>
-
-<hr/>
-
-<h2>🔒 Security Implementation</h2>
-
-<ul>
-<li>BCrypt password hashing</li>
-<li>JWT token validation filter</li>
-<li>Role-based endpoint protection</li>
-<li>Stateless authentication</li>
-</ul>
-
-<hr/>
-
-<h2>📈 Backend Skills Demonstrated</h2>
-
-<ul>
-<li>Secure REST API design</li>
-<li>Business rule enforcement</li>
-<li>Database relationship modeling</li>
-<li>Multi-level workflow logic</li>
-<li>Production containerization</li>
-<li>Cloud deployment configuration</li>
-</ul>
-
-<hr/>
-
-<h2>📜 License</h2>
-
-<p>MIT License</p>
+- The OSGi version uses an in-memory repository, not PostgreSQL - deliberate, see above.
+- Modules 2-5 are placeholders (empty interface + README describing their use cases) - not yet implemented. Their bundles are wired into `app-osgi` and run `ACTIVE`, but register no services yet.
+- Vendor endpoints are now locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.
