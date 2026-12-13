@@ -5,6 +5,10 @@ import java.util.List;
 
 public interface PurchasingService {
 
+    Budget createBudget(String department, BigDecimal totalBudget);
+
+    Budget getBudget(String department);
+
     Requisition submitRequisition(
             Long employeeId,
             String department,
@@ -17,6 +21,7 @@ public interface PurchasingService {
             List<Quotation> quotations);
 
     PurchaseOrder generatePurchaseOrder(Long requisitionId);
+    PurchaseOrder approveRequisition(Long requisitionId);
 
     GoodsReceipt recordGoodsReceived(
             Long purchaseOrderId,

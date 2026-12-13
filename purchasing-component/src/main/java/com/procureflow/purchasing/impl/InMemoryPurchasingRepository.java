@@ -1,4 +1,6 @@
-package com.procureflow.purchasing;
+package com.procureflow.purchasing.impl;
+
+import com.procureflow.purchasing.*;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
