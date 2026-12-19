@@ -15,7 +15,7 @@ On top of that base, five modules are being added, one per group member:
 
 | # | Module | Owner | Status |
 |---|--------|-------|--------|
-| 1 | Vendor Management | Melissa (group leader) | **Built** - reference pattern |
+| 1 | Vendor Management | Melissa (group leader) | **Built** - full implementation, reference pattern |
 | 2 | Purchase Requisition & Ordering | Saufi Husna | Placeholder |
 | 3 | Invoice Matching & Payment | Ng Yu Heng | Placeholder |
 | 4 | Notification, Audit & Process Analytics | Tiew Yi Xu | Placeholder (modified from base app) |
@@ -72,13 +72,41 @@ mvn spring-boot:run
 
 Then open Swagger UI: **http://localhost:8080/swagger-ui.html**
 
-Vendor endpoints live under `/api/vendors` (register, approve, reject, rate, suspend, reinstate, blacklist, get, list, performance-report) alongside the original `/api/auth`, `/api/users` and `/api/workflows` endpoints. Every Vendor endpoint except `get`/`list` requires a logged-in user with the matching role:
+### Module 1 (Vendor) endpoints
 
-| Action | Role |
-|---|---|
-| register, rate | EMPLOYEE |
-| approve, reject (onboarding decision), suspend, reinstate, performance-report (report) | MANAGER |
-| blacklist | ADMIN |
+All live under `/api/vendors`, alongside the original `/api/auth`, `/api/users` and `/api/workflows` endpoints:
+
+| Method | Path | Use case | Role |
+|---|---|---|---|
+| POST | `/` | Register a vendor (multipart: `name`, `registrationNumber`, `email`, `phone`, `address` fields + `businessRegistration`/`bankDetails` files) | EMPLOYEE |
+| POST | `/{id}/approve` | Approve a PENDING vendor (UC1.2) | MANAGER |
+| POST | `/{id}/reject` | Reject a PENDING vendor, body `{reason}` (UC1.2) | MANAGER |
+| POST | `/{id}/ratings` | Rate an APPROVED vendor, body `{purchaseOrderId, score, comment}` (UC1.3) | EMPLOYEE |
+| POST | `/{id}/suspend` | Suspend an APPROVED vendor, body `{reason, endDate}` (UC1.4) | ADMIN |
+| POST | `/{id}/blacklist` | Permanently blacklist a vendor, body `{reason}` (UC1.4) | ADMIN |
+| POST | `/{id}/reactivate` | Reactivate a SUSPENDED vendor (UC1.4) | ADMIN |
+| POST | `/{id}/deliveries` | Record a delivery, body `{purchaseOrderId, expectedDate, receivedDate}` - normally called by Module 2 | EMPLOYEE |
+| POST | `/{id}/mismatches` | Record a 3-way match failure, body `{invoiceId, reason}` - normally called by Module 3 | EMPLOYEE |
+| GET | `/` | List every vendor | any logged-in user |
+| GET | `/approved` | List only APPROVED vendors (Module 2 uses this to pick vendors for quotations) | any logged-in user |
+| GET | `/{id}` | Get a single vendor | any logged-in user |
+| GET | `/report?vendorId=&from=&to=` | Performance report (UC1.5), `vendorId` omitted means all vendors | MANAGER |
+| GET | `/report/pdf?vendorId=&from=&to=` | Same report as a downloadable PDF (OpenPDF) | MANAGER |
+
+A suspended vendor whose end date has passed is reactivated automatically by a daily `@Scheduled` job (`VendorSuspensionScheduler`), not just when `/reactivate` is called manually.
+
+Until Module 5 (Workflow) and Module 4 (Notification) exist as real Spring beans, `VendorFallbackConfig` wires in-memory fallbacks for `WorkflowService`/`NotificationService` via `@ConditionalOnMissingBean` - vendor registration still raises an approval request id and logs alerts/audit entries, just without a real backing module. Once those modules add their own `@Configuration` with a real bean, the fallback switches off automatically.
+
+### Demo script (Spring Boot)
+
+With the app running and Swagger UI open, as an EMPLOYEE/MANAGER/ADMIN user (register one of each via `/api/auth/register`, then use the returned JWT as a Bearer token):
+
+1. **Register** - `POST /api/vendors` (multipart, EMPLOYEE) with a business registration and a bank details file -> vendor comes back `PENDING`.
+2. **Approve** - `POST /api/vendors/{id}/approve` (MANAGER) -> vendor becomes `APPROVED`.
+3. **Record delivery** - `POST /api/vendors/{id}/deliveries` (EMPLOYEE) with a `purchaseOrderId` -> required before that order can be rated.
+4. **Rate** - `POST /api/vendors/{id}/ratings` (EMPLOYEE) for the same `purchaseOrderId` -> vendor's running average rating updates.
+5. **Report and PDF** - `GET /api/vendors/report?from=...&to=...` (MANAGER) shows the numbers; `GET /api/vendors/report/pdf?from=...&to=...` downloads the same report as a PDF.
+6. **Suspend** - `POST /api/vendors/{id}/suspend` (ADMIN) with a reason and a future `endDate` -> vendor becomes `SUSPENDED`, and reactivates on its own once that date passes (or immediately via `POST /{id}/reactivate`).
 
 To stop: `docker compose down` (add `-v` to also delete the database volume).
 
@@ -96,14 +124,42 @@ This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and
 - `scr:list` - list Declarative Services components and confirm `VendorServiceComponent` is `ACTIVE`
 - `inspect cap service com.procureflow.vendor-component` - confirm `VendorService` is registered in the service registry and see who's using it
 - `stop <bundle-id>` then `scr:list` again - stop the Vendor bundle on its own and watch its service disappear, without touching any other bundle (this is the "swap a component at runtime" behaviour OSGi gives you that Spring Boot doesn't)
-- `start <bundle-id>` - bring it back
+- `start <bundle-id>` - bring it back, and `vendor:list` works again immediately
 - `stop 0` - shut the whole framework down
 
-A small demo component (`VendorLookupDemo`, inside `vendor-component`) looks up `VendorService` purely through the service registry (it never imports the implementation class) and logs what it finds as soon as the framework starts - that's the "service discovery, live" proof for the report.
+A small demo component (`VendorLookupDemo`, inside `vendor-component`) looks up `VendorService` purely through the service registry (it never imports the implementation class), registers a demo vendor and logs what it finds as soon as the framework starts - that's the "service discovery, live" proof for the report.
+
+Vendor's `@Reference`s to `WorkflowService`/`NotificationService` are `cardinality = OPTIONAL, policy = DYNAMIC`: the bundle runs standalone with Modules 4/5 not installed (it logs a line and skips the call instead of failing), and picks up the real services automatically the moment those bundles start, with no restart needed.
+
+### Gogo commands (Vendor)
+
+Registered by `VendorCommands` in `vendor-component`'s `.osgi` package, scope `vendor`:
+
+| Command | What it does |
+|---|---|
+| `vendor:list` | List every vendor with id, name, status and rating |
+| `vendor:register <name> <regNo>` | Register a vendor (adds two valid dummy documents automatically) |
+| `vendor:approve <id>` | Approve a PENDING vendor |
+| `vendor:rate <id> <poId> <score>` | Records a same-day delivery for `<poId>` then rates it (so the demo is one step) |
+| `vendor:suspend <id> <days>` | Suspend a vendor for `<days>` days from today |
+| `vendor:report` | Print the performance report for every vendor, all time |
+
+### Demo script (OSGi)
+
+From the Gogo shell (commands below are typed one at a time, with the normal pause for DS to settle after the framework starts):
+
+1. **Register** - `vendor:register Acme REG-DEMO-1` -> prints the new vendor id, `PENDING`.
+2. **Approve** - `vendor:approve <id>` -> vendor becomes `APPROVED`.
+3. **Record delivery** - happens automatically as part of step 4 (`vendor:rate` records the delivery itself).
+4. **Rate** - `vendor:rate <id> 1 5` -> rates purchase order `1` with a score of `5`.
+5. **Report** - `vendor:report` -> prints average rating, rated orders, deliveries, on-time rate and mismatches for every vendor with activity. (There's no separate PDF command in Gogo - that's a Spring Boot/Swagger-only endpoint.)
+6. **Suspend** - `vendor:suspend <id> 5` -> vendor becomes `SUSPENDED` until 5 days from today.
+
+Try `stop <vendor-component bundle-id>` (see it in `lb`) then `scr:list`/`vendor:list` to confirm the Vendor bundle can be stopped and restarted on its own without restarting the framework, then `start <bundle-id>` to bring it back.
 
 ## Add a new component (copy the Vendor pattern)
 
-1. Agree your module's method signatures with the group, then fill in the empty interface already waiting for you in `base-library` (`PurchasingService`, `InvoiceService`, `NotificationService` or `WorkflowService`).
+1. Agree your module's method signatures with the group, then fill in the interface already waiting for you in `base-library` (`PurchasingService`, `InvoiceService`, `NotificationService` or `WorkflowService` - the latter two already have a first version of their methods, added for Module 1 to depend on; add the rest of your module's methods alongside them).
 2. Add any entities/enums/DTOs your module needs to `base-library`, in your module's own package (e.g. `com.procureflow.purchasing`).
 3. In your `*-component` module: a repository interface, an in-memory implementation of it, a `*ServiceImpl` with your business rules (plain Java, constructor injection), and JUnit 5 tests using the in-memory repository as a fake.
 4. Add an OSGi wrapper in a `.osgi` sub-package: `@Component(service = YourService.class)` class with an `@Activate` method that builds `new YourServiceImpl(new InMemoryYourRepository())`.
@@ -122,6 +178,7 @@ The brief allowed either keeping the base app's original package (`com.workflow`
 
 ## Known limitations
 
-- The OSGi version uses an in-memory repository, not PostgreSQL - deliberate, see above.
-- Modules 2-5 are placeholders (empty interface + README describing their use cases) - not yet implemented. Their bundles are wired into `app-osgi` and run `ACTIVE`, but register no services yet.
-- Vendor endpoints are now locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.
+- The OSGi version uses in-memory repositories, not PostgreSQL - deliberate, see above.
+- Modules 2 and 3 are still placeholders (empty interface + README describing their use cases). Module 1's `/deliveries` and `/mismatches` endpoints (Spring Boot) and the automatic delivery recording in `vendor:rate` (OSGi) exist so that integration can be demoed before those modules are built.
+- Modules 4 (Notification) and 5 (Workflow) are also still placeholders. Vendor depends on their interfaces (`NotificationService`, `WorkflowService`) only - in Spring Boot, `VendorFallbackConfig` supplies in-memory fallback beans until real ones exist; in OSGi, the `@Reference`s are optional/dynamic so the Vendor bundle runs with or without those bundles installed.
+- Vendor endpoints are locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.

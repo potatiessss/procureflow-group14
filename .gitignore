@@ -10,3 +10,5 @@ target/
 *.log
 felix-cache/
 dependency-reduced-pom.xml
+CLAUDE.md
+.claude/

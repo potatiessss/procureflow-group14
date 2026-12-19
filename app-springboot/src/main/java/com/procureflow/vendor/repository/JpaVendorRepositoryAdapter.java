@@ -26,6 +26,11 @@ public class JpaVendorRepositoryAdapter implements VendorRepository {
     }
 
     @Override
+    public Optional<Vendor> findByRegistrationNumber(String registrationNumber) {
+        return jpaRepository.findByRegistrationNumber(registrationNumber);
+    }
+
+    @Override
     public List<Vendor> findAll() {
         return jpaRepository.findAll();
     }
