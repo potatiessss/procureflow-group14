@@ -28,6 +28,11 @@
             <artifactId>vendor-component</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>invoice-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <!-- Spring Boot Starters -->
         <dependency>
