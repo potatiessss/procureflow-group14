@@ -7,6 +7,7 @@ import com.procureflow.invoice.InvoiceStatus;
 import com.procureflow.invoice.MatchStatus;
 import com.procureflow.invoice.MismatchResolutionRequest;
 import com.procureflow.invoice.Payment;
+import com.procureflow.invoice.PaymentStatus;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
@@ -22,14 +23,19 @@ import java.util.NoSuchElementException;
 public class InvoiceServiceImpl implements InvoiceService {
 
     private final InvoiceRepository invoiceRepository;
+    private final PaymentRepository paymentRepository;
     private final VendorService vendorService;
 
-    public InvoiceServiceImpl(InvoiceRepository invoiceRepository) {
-        this(invoiceRepository, null);
+    public InvoiceServiceImpl(InvoiceRepository invoiceRepository, PaymentRepository paymentRepository) {
+        this(invoiceRepository, paymentRepository, null);
     }
 
-    public InvoiceServiceImpl(InvoiceRepository invoiceRepository, VendorService vendorService) {
+    public InvoiceServiceImpl(
+            InvoiceRepository invoiceRepository,
+            PaymentRepository paymentRepository,
+            VendorService vendorService) {
         this.invoiceRepository = invoiceRepository;
+        this.paymentRepository = paymentRepository;
         this.vendorService = vendorService;
     }
 
@@ -149,22 +155,79 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     @Override
     public Payment schedulePayment(Long invoiceId, SchedulePaymentRequest request) {
-        throw new UnsupportedOperationException("Payment scheduling will be implemented in Step 6");
+        if (request == null || request.scheduledDate() == null) {
+            throw new IllegalArgumentException("Scheduled date is required");
+        }
+        if (request.paymentMethod() == null || request.paymentMethod().isBlank()) {
+            throw new IllegalArgumentException("Payment method is required");
+        }
+
+        Invoice invoice = getInvoice(invoiceId);
+        if (invoice.getStatus() != InvoiceStatus.MATCHED
+                || (invoice.getMatchStatus() != MatchStatus.MATCHED
+                    && invoice.getMatchStatus() != MatchStatus.RESOLVED)) {
+            throw new IllegalStateException("Payment can only be scheduled for MATCHED or RESOLVED invoices: " + invoiceId);
+        }
+
+        paymentRepository.findByInvoiceId(invoiceId).ifPresent(existing -> {
+            if (existing.getStatus() != PaymentStatus.CANCELLED) {
+                throw new IllegalStateException("Payment is already scheduled or paid for invoice: " + invoiceId);
+            }
+        });
+
+        LocalDateTime now = LocalDateTime.now();
+        Payment payment = Payment.builder()
+                .invoiceId(invoice.getId())
+                .purchaseOrderId(invoice.getPurchaseOrderId())
+                .amount(invoice.getTotalAmount())
+                .scheduledDate(request.scheduledDate())
+                .paymentMethod(request.paymentMethod().trim())
+                .status(PaymentStatus.SCHEDULED)
+                .createdAt(now)
+                .build();
+
+        Payment saved = paymentRepository.save(payment);
+        invoice.setStatus(InvoiceStatus.PAYMENT_SCHEDULED);
+        invoice.setUpdatedAt(now);
+        invoiceRepository.save(invoice);
+        return saved;
     }
 
     @Override
     public Payment getPaymentByInvoice(Long invoiceId) {
-        throw new UnsupportedOperationException("Payment lookup will be implemented in Step 6");
+        return paymentRepository.findByInvoiceId(invoiceId)
+                .orElseThrow(() -> new NoSuchElementException("Payment not found for invoice: " + invoiceId));
     }
 
     @Override
     public List<Payment> listPayments() {
-        throw new UnsupportedOperationException("Payment listing will be implemented in Step 6");
+        return paymentRepository.findAll();
     }
 
     @Override
     public Payment recordPayment(Long paymentId, RecordPaymentRequest request) {
-        throw new UnsupportedOperationException("Payment recording will be implemented in Step 6");
+        if (request == null || request.paymentReference() == null || request.paymentReference().isBlank()) {
+            throw new IllegalArgumentException("Payment reference is required");
+        }
+
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new NoSuchElementException("Payment not found: " + paymentId));
+        if (payment.getStatus() != PaymentStatus.SCHEDULED) {
+            throw new IllegalStateException("Only SCHEDULED payments can be recorded as paid: " + paymentId);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        payment.setStatus(PaymentStatus.PAID);
+        payment.setPaymentReference(request.paymentReference().trim());
+        payment.setPaidAt(now);
+        Payment saved = paymentRepository.save(payment);
+
+        Invoice invoice = getInvoice(payment.getInvoiceId());
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setUpdatedAt(now);
+        invoiceRepository.save(invoice);
+
+        return saved;
     }
 
     private void validateCaptureRequest(InvoiceCaptureRequest request) {

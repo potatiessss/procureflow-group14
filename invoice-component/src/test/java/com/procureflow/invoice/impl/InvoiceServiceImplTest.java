@@ -5,6 +5,10 @@ import com.procureflow.invoice.InvoiceCaptureRequest;
 import com.procureflow.invoice.InvoiceStatus;
 import com.procureflow.invoice.MatchStatus;
 import com.procureflow.invoice.MismatchResolutionRequest;
+import com.procureflow.invoice.Payment;
+import com.procureflow.invoice.PaymentStatus;
+import com.procureflow.invoice.RecordPaymentRequest;
+import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
 import com.procureflow.vendor.Vendor;
 import com.procureflow.vendor.VendorPerformanceReport;
@@ -31,7 +35,10 @@ class InvoiceServiceImplTest {
     @BeforeEach
     void setUp() {
         vendorService = new StubVendorService(VendorStatus.APPROVED);
-        service = new InvoiceServiceImpl(new InMemoryInvoiceRepository(), vendorService);
+        service = new InvoiceServiceImpl(
+                new InMemoryInvoiceRepository(),
+                new InMemoryPaymentRepository(),
+                vendorService);
     }
 
     private InvoiceCaptureRequest validCaptureRequest(String invoiceNumber) {
@@ -167,6 +174,60 @@ class InvoiceServiceImplTest {
 
         assertThrows(IllegalStateException.class, () -> service.resolveMismatch(
                 captured.getId(), new MismatchResolutionRequest(true, "Not flagged yet")));
+    }
+
+    @Test
+    void scheduleAndRecordPayment_endToEnd_marksPaymentAndInvoicePaid() {
+        Invoice captured = service.captureInvoice(validCaptureRequest("INV-020"));
+        service.performThreeWayMatch(captured.getId(), new ThreeWayMatchRequest(60L, 5, new BigDecimal("25.00"), 5));
+
+        Payment scheduled = service.schedulePayment(
+                captured.getId(),
+                new SchedulePaymentRequest(LocalDate.of(2026, 12, 28), "BANK_TRANSFER"));
+
+        assertNotNull(scheduled.getId());
+        assertEquals(PaymentStatus.SCHEDULED, scheduled.getStatus());
+        assertEquals(new BigDecimal("125.00"), scheduled.getAmount());
+        assertEquals(InvoiceStatus.PAYMENT_SCHEDULED, service.getInvoice(captured.getId()).getStatus());
+        assertEquals(scheduled.getId(), service.getPaymentByInvoice(captured.getId()).getId());
+        assertEquals(1, service.listPayments().size());
+
+        Payment paid = service.recordPayment(scheduled.getId(), new RecordPaymentRequest("TXN-998877"));
+        assertEquals(PaymentStatus.PAID, paid.getStatus());
+        assertEquals("TXN-998877", paid.getPaymentReference());
+        assertNotNull(paid.getPaidAt());
+        assertEquals(InvoiceStatus.PAID, service.getInvoice(captured.getId()).getStatus());
+    }
+
+    @Test
+    void schedulePayment_unmatchedOrDuplicate_throwsIllegalState() {
+        Invoice captured = service.captureInvoice(validCaptureRequest("INV-021"));
+        assertThrows(IllegalStateException.class, () -> service.schedulePayment(
+                captured.getId(),
+                new SchedulePaymentRequest(LocalDate.of(2026, 12, 28), "BANK_TRANSFER")));
+
+        service.performThreeWayMatch(captured.getId(), new ThreeWayMatchRequest(61L, 5, new BigDecimal("25.00"), 5));
+        service.schedulePayment(captured.getId(), new SchedulePaymentRequest(LocalDate.of(2026, 12, 28), "BANK_TRANSFER"));
+
+        assertThrows(IllegalStateException.class, () -> service.schedulePayment(
+                captured.getId(),
+                new SchedulePaymentRequest(LocalDate.of(2026, 12, 29), "CHEQUE")));
+    }
+
+    @Test
+    void recordPayment_alreadyPaidOrBlankReference_throwsException() {
+        Invoice captured = service.captureInvoice(validCaptureRequest("INV-022"));
+        service.performThreeWayMatch(captured.getId(), new ThreeWayMatchRequest(62L, 5, new BigDecimal("25.00"), 5));
+        Payment scheduled = service.schedulePayment(
+                captured.getId(),
+                new SchedulePaymentRequest(LocalDate.of(2026, 12, 28), "BANK_TRANSFER"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.recordPayment(scheduled.getId(), new RecordPaymentRequest(" ")));
+
+        service.recordPayment(scheduled.getId(), new RecordPaymentRequest("TXN-111"));
+        assertThrows(IllegalStateException.class,
+                () -> service.recordPayment(scheduled.getId(), new RecordPaymentRequest("TXN-222")));
     }
 
     private static class StubVendorService implements VendorService {
