@@ -15,5 +15,7 @@ public interface VendorRepository {
 
     Optional<Vendor> findById(Long id);
 
+    Optional<Vendor> findByRegistrationNumber(String registrationNumber);
+
     List<Vendor> findAll();
 }

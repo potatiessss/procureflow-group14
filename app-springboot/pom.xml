@@ -63,6 +63,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- OpenPDF - only used by the Vendor module's /report/pdf endpoint -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
+        </dependency>
+
         <!-- Lombok - compile-time only -->
         <dependency>
             <groupId>org.projectlombok</groupId>

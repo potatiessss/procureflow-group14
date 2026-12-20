@@ -33,6 +33,13 @@ public class InMemoryVendorRepository implements VendorRepository {
     }
 
     @Override
+    public Optional<Vendor> findByRegistrationNumber(String registrationNumber) {
+        return store.values().stream()
+                .filter(vendor -> vendor.getRegistrationNumber().equals(registrationNumber))
+                .findFirst();
+    }
+
+    @Override
     public List<Vendor> findAll() {
         return List.copyOf(store.values());
     }
