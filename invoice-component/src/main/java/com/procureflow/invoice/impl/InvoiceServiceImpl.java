@@ -11,9 +11,7 @@ import com.procureflow.invoice.PaymentStatus;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
-import com.procureflow.vendor.Vendor;
 import com.procureflow.vendor.VendorService;
-import com.procureflow.vendor.VendorStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -128,7 +126,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
 
         invoice.setUpdatedAt(LocalDateTime.now());
-        return invoiceRepository.save(invoice);
+        Invoice saved = invoiceRepository.save(invoice);
+        if (saved.getStatus() == InvoiceStatus.MISMATCH_FLAGGED && vendorService != null) {
+            vendorService.recordInvoiceMismatch(saved.getVendorId(), saved.getId(), saved.getMismatchReason());
+        }
+        return saved;
     }
 
     @Override
@@ -150,7 +152,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
 
         invoice.setUpdatedAt(LocalDateTime.now());
-        return invoiceRepository.save(invoice);
+        Invoice saved = invoiceRepository.save(invoice);
+        if (saved.getStatus() == InvoiceStatus.MISMATCH_FLAGGED && vendorService != null) {
+            vendorService.recordInvoiceMismatch(saved.getVendorId(), saved.getId(), saved.getMismatchReason());
+        }
+        return saved;
     }
 
     @Override
@@ -261,8 +267,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (vendorService == null) {
             return;
         }
-        Vendor vendor = vendorService.getVendor(vendorId);
-        if (vendor.getStatus() != VendorStatus.APPROVED) {
+        if (!vendorService.isVendorActive(vendorId)) {
             throw new IllegalStateException("Vendor must be APPROVED before capturing an invoice: " + vendorId);
         }
     }
