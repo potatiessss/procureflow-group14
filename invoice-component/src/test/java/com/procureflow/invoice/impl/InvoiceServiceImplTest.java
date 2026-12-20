@@ -10,9 +10,11 @@ import com.procureflow.invoice.PaymentStatus;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
-import com.procureflow.vendor.Vendor;
+import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorPerformanceReport;
+import com.procureflow.vendor.VendorRating;
 import com.procureflow.vendor.VendorRequest;
+import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.procureflow.vendor.VendorStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -148,6 +151,7 @@ class InvoiceServiceImplTest {
                 bothInv.getId(), new ThreeWayMatchRequest(53L, 4, new BigDecimal("20.00"), 4));
         assertEquals(InvoiceStatus.MISMATCH_FLAGGED, bothResult.getStatus());
         assertEquals(MatchStatus.MISMATCH_BOTH, bothResult.getMatchStatus());
+        assertEquals(3, vendorService.getRecordedMismatches().size());
     }
 
     @Test
@@ -232,6 +236,7 @@ class InvoiceServiceImplTest {
 
     private static class StubVendorService implements VendorService {
         private VendorStatus status;
+        private final List<String> recordedMismatches = new ArrayList<>();
 
         StubVendorService(VendorStatus status) {
             this.status = status;
@@ -241,53 +246,82 @@ class InvoiceServiceImplTest {
             this.status = status;
         }
 
-        @Override
-        public Vendor getVendor(Long id) {
-            return Vendor.builder().id(id).name("Acme").status(status).build();
+        List<String> getRecordedMismatches() {
+            return recordedMismatches;
         }
 
         @Override
-        public Vendor registerVendor(VendorRequest request) {
+        public boolean isVendorActive(Long id) {
+            return status == VendorStatus.APPROVED;
+        }
+
+        @Override
+        public void recordInvoiceMismatch(Long vendorId, Long invoiceId, String reason) {
+            recordedMismatches.add(vendorId + ":" + invoiceId + ":" + reason);
+        }
+
+        @Override
+        public VendorResponse getVendor(Long id) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor approveVendor(Long id) {
+        public VendorResponse registerVendor(VendorRequest request, List<VendorDocument> documents, String officer) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor rejectVendor(Long id, String reason) {
+        public VendorResponse approveVendor(Long id, String manager) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor rateVendor(Long id, int score) {
+        public VendorResponse rejectVendor(Long id, String manager, String reason) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor suspendVendor(Long id, String reason) {
+        public VendorRating rateVendor(Long vendorId, Long purchaseOrderId, int score, String comment, String officer) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor reinstateVendor(Long id) {
+        public VendorResponse suspendVendor(Long id, String admin, String reason, LocalDate endDate) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Vendor blacklistVendor(Long id, String reason) {
+        public VendorResponse blacklistVendor(Long id, String admin, String reason) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<Vendor> listVendors() {
+        public VendorResponse reactivateVendor(Long id, String actor) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public VendorPerformanceReport getPerformanceReport(Long id) {
+        public void reactivateExpiredSuspensions(LocalDate today) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public VendorPerformanceReport getPerformanceReport(Long vendorIdOrNull, LocalDate from, LocalDate to) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<VendorResponse> listVendors() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<VendorResponse> listApprovedVendors() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void recordDelivery(Long vendorId, Long purchaseOrderId, LocalDate expectedDate, LocalDate receivedDate) {
             throw new UnsupportedOperationException();
         }
     }

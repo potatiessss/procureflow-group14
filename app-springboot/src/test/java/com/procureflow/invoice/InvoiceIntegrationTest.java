@@ -1,8 +1,10 @@
 package com.procureflow.invoice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.procureflow.vendor.Vendor;
+import com.procureflow.vendor.DocumentType;
+import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorRequest;
+import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.workflow.WorkflowApprovalApplication;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,9 +37,24 @@ class InvoiceIntegrationTest {
     @Autowired private VendorService vendorService;
 
     private Long createApprovedVendor(String regNo) {
-        Vendor vendor = vendorService.registerVendor(
-                new VendorRequest("Invoice Test Vendor", regNo, "vendor@example.com", "0123456789"));
-        return vendorService.approveVendor(vendor.getId()).getId();
+        List<VendorDocument> docs = List.of(
+                VendorDocument.builder()
+                        .type(DocumentType.BUSINESS_REGISTRATION)
+                        .fileName("reg.pdf")
+                        .contentType("application/pdf")
+                        .sizeBytes(1024)
+                        .build(),
+                VendorDocument.builder()
+                        .type(DocumentType.BANK_DETAILS)
+                        .fileName("bank.pdf")
+                        .contentType("application/pdf")
+                        .sizeBytes(1024)
+                        .build());
+        VendorResponse vendor = vendorService.registerVendor(
+                new VendorRequest("Invoice Test Vendor", regNo, "vendor@example.com", "0123456789", "123 Main St"),
+                docs,
+                "officer1");
+        return vendorService.approveVendor(vendor.id(), "manager1").id();
     }
 
     @Test
