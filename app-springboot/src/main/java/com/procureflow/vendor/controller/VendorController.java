@@ -9,6 +9,7 @@ import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.procureflow.vendor.report.VendorReportPdfGenerator;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
@@ -35,6 +36,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/vendors")
 @Tag(name = "Vendors", description = "Module 1 - Vendor Management")
+@SecurityRequirement(name = "bearerAuth")
 public class VendorController {
 
     private final VendorService vendorService;
