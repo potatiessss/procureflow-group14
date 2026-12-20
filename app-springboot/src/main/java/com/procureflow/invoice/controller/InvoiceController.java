@@ -9,6 +9,7 @@ import com.procureflow.invoice.Payment;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/invoices")
+@SecurityRequirement(name = "bearerAuth")
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
@@ -68,7 +70,7 @@ public class InvoiceController {
 
     @PostMapping("/{id}/schedule-payment")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     public Payment schedulePayment(@PathVariable Long id, @RequestBody SchedulePaymentRequest request) {
         return invoiceService.schedulePayment(id, request);
     }
