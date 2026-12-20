@@ -4,6 +4,8 @@ import com.procureflow.invoice.Invoice;
 import com.procureflow.invoice.InvoiceCaptureRequest;
 import com.procureflow.invoice.InvoiceStatus;
 import com.procureflow.invoice.MatchStatus;
+import com.procureflow.invoice.MismatchResolutionRequest;
+import com.procureflow.invoice.ThreeWayMatchRequest;
 import com.procureflow.vendor.Vendor;
 import com.procureflow.vendor.VendorPerformanceReport;
 import com.procureflow.vendor.VendorRequest;
@@ -105,6 +107,66 @@ class InvoiceServiceImplTest {
     @Test
     void getInvoice_missingId_throwsNoSuchElement() {
         assertThrows(NoSuchElementException.class, () -> service.getInvoice(999L));
+    }
+
+    @Test
+    void performThreeWayMatch_allMatch_setsMatchedStatus() {
+        Invoice captured = service.captureInvoice(validCaptureRequest("INV-010"));
+
+        Invoice matched = service.performThreeWayMatch(
+                captured.getId(),
+                new ThreeWayMatchRequest(50L, 5, new BigDecimal("25.00"), 5));
+
+        assertEquals(InvoiceStatus.MATCHED, matched.getStatus());
+        assertEquals(MatchStatus.MATCHED, matched.getMatchStatus());
+        assertEquals(50L, matched.getGoodsReceiptId());
+    }
+
+    @Test
+    void performThreeWayMatch_flagsQuantityPriceAndBothMismatches() {
+        Invoice qtyInv = service.captureInvoice(validCaptureRequest("INV-011"));
+        Invoice qtyResult = service.performThreeWayMatch(
+                qtyInv.getId(), new ThreeWayMatchRequest(51L, 5, new BigDecimal("25.00"), 3));
+        assertEquals(InvoiceStatus.MISMATCH_FLAGGED, qtyResult.getStatus());
+        assertEquals(MatchStatus.MISMATCH_QUANTITY, qtyResult.getMatchStatus());
+
+        Invoice priceInv = service.captureInvoice(validCaptureRequest("INV-012"));
+        Invoice priceResult = service.performThreeWayMatch(
+                priceInv.getId(), new ThreeWayMatchRequest(52L, 5, new BigDecimal("20.00"), 5));
+        assertEquals(InvoiceStatus.MISMATCH_FLAGGED, priceResult.getStatus());
+        assertEquals(MatchStatus.MISMATCH_PRICE, priceResult.getMatchStatus());
+
+        Invoice bothInv = service.captureInvoice(validCaptureRequest("INV-013"));
+        Invoice bothResult = service.performThreeWayMatch(
+                bothInv.getId(), new ThreeWayMatchRequest(53L, 4, new BigDecimal("20.00"), 4));
+        assertEquals(InvoiceStatus.MISMATCH_FLAGGED, bothResult.getStatus());
+        assertEquals(MatchStatus.MISMATCH_BOTH, bothResult.getMatchStatus());
+    }
+
+    @Test
+    void resolveMismatch_overrideOrReject_updatesStatusCorrectly() {
+        Invoice inv1 = service.captureInvoice(validCaptureRequest("INV-014"));
+        service.performThreeWayMatch(inv1.getId(), new ThreeWayMatchRequest(54L, 5, new BigDecimal("20.00"), 5));
+
+        Invoice overridden = service.resolveMismatch(
+                inv1.getId(), new MismatchResolutionRequest(true, "Approved price variance by manager"));
+        assertEquals(InvoiceStatus.MATCHED, overridden.getStatus());
+        assertEquals(MatchStatus.RESOLVED, overridden.getMatchStatus());
+
+        Invoice inv2 = service.captureInvoice(validCaptureRequest("INV-015"));
+        service.performThreeWayMatch(inv2.getId(), new ThreeWayMatchRequest(55L, 5, new BigDecimal("20.00"), 5));
+
+        Invoice rejected = service.resolveMismatch(
+                inv2.getId(), new MismatchResolutionRequest(false, "Vendor overcharged"));
+        assertEquals(InvoiceStatus.REJECTED, rejected.getStatus());
+    }
+
+    @Test
+    void resolveMismatch_whenNotFlagged_throwsIllegalState() {
+        Invoice captured = service.captureInvoice(validCaptureRequest("INV-016"));
+
+        assertThrows(IllegalStateException.class, () -> service.resolveMismatch(
+                captured.getId(), new MismatchResolutionRequest(true, "Not flagged yet")));
     }
 
     private static class StubVendorService implements VendorService {

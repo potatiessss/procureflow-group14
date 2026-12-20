@@ -85,12 +85,66 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     @Override
     public Invoice performThreeWayMatch(Long invoiceId, ThreeWayMatchRequest request) {
-        throw new UnsupportedOperationException("3-way match will be implemented in Step 4");
+        validateThreeWayMatchRequest(request);
+        Invoice invoice = getInvoice(invoiceId);
+        if (invoice.getStatus() != InvoiceStatus.CAPTURED) {
+            throw new IllegalStateException("3-way match can only be performed on CAPTURED invoices: " + invoiceId);
+        }
+
+        boolean quantityMatches = invoice.getInvoicedQuantity() == request.poQuantity()
+                && invoice.getInvoicedQuantity() == request.receivedQuantity();
+        boolean priceMatches = invoice.getInvoicedUnitPrice().compareTo(request.poUnitPrice()) == 0;
+
+        invoice.setGoodsReceiptId(request.goodsReceiptId());
+        if (quantityMatches && priceMatches) {
+            invoice.setMatchStatus(MatchStatus.MATCHED);
+            invoice.setStatus(InvoiceStatus.MATCHED);
+            invoice.setMismatchReason(null);
+        } else if (!quantityMatches && !priceMatches) {
+            invoice.setMatchStatus(MatchStatus.MISMATCH_BOTH);
+            invoice.setStatus(InvoiceStatus.MISMATCH_FLAGGED);
+            invoice.setMismatchReason(String.format(
+                    "Quantity mismatch (invoiced=%d, po=%d, received=%d) and price mismatch (invoiced=%s, po=%s)",
+                    invoice.getInvoicedQuantity(), request.poQuantity(), request.receivedQuantity(),
+                    invoice.getInvoicedUnitPrice(), request.poUnitPrice()));
+        } else if (!quantityMatches) {
+            invoice.setMatchStatus(MatchStatus.MISMATCH_QUANTITY);
+            invoice.setStatus(InvoiceStatus.MISMATCH_FLAGGED);
+            invoice.setMismatchReason(String.format(
+                    "Quantity mismatch (invoiced=%d, po=%d, received=%d)",
+                    invoice.getInvoicedQuantity(), request.poQuantity(), request.receivedQuantity()));
+        } else {
+            invoice.setMatchStatus(MatchStatus.MISMATCH_PRICE);
+            invoice.setStatus(InvoiceStatus.MISMATCH_FLAGGED);
+            invoice.setMismatchReason(String.format(
+                    "Price mismatch (invoiced=%s, po=%s)",
+                    invoice.getInvoicedUnitPrice(), request.poUnitPrice()));
+        }
+
+        invoice.setUpdatedAt(LocalDateTime.now());
+        return invoiceRepository.save(invoice);
     }
 
     @Override
     public Invoice resolveMismatch(Long invoiceId, MismatchResolutionRequest request) {
-        throw new UnsupportedOperationException("Mismatch resolution will be implemented in Step 4");
+        if (request == null || request.resolutionNotes() == null || request.resolutionNotes().isBlank()) {
+            throw new IllegalArgumentException("Resolution notes are required");
+        }
+        Invoice invoice = getInvoice(invoiceId);
+        if (invoice.getStatus() != InvoiceStatus.MISMATCH_FLAGGED) {
+            throw new IllegalStateException("Only MISMATCH_FLAGGED invoices can be resolved: " + invoiceId);
+        }
+
+        invoice.setResolutionNotes(request.resolutionNotes().trim());
+        if (request.approveOverride()) {
+            invoice.setMatchStatus(MatchStatus.RESOLVED);
+            invoice.setStatus(InvoiceStatus.MATCHED);
+        } else {
+            invoice.setStatus(InvoiceStatus.REJECTED);
+        }
+
+        invoice.setUpdatedAt(LocalDateTime.now());
+        return invoiceRepository.save(invoice);
     }
 
     @Override
@@ -147,6 +201,24 @@ public class InvoiceServiceImpl implements InvoiceService {
         Vendor vendor = vendorService.getVendor(vendorId);
         if (vendor.getStatus() != VendorStatus.APPROVED) {
             throw new IllegalStateException("Vendor must be APPROVED before capturing an invoice: " + vendorId);
+        }
+    }
+
+    private void validateThreeWayMatchRequest(ThreeWayMatchRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("3-way match request is required");
+        }
+        if (request.goodsReceiptId() == null) {
+            throw new IllegalArgumentException("Goods receipt ID is required");
+        }
+        if (request.poQuantity() <= 0) {
+            throw new IllegalArgumentException("PO quantity must be greater than 0");
+        }
+        if (request.receivedQuantity() < 0) {
+            throw new IllegalArgumentException("Received quantity cannot be negative");
+        }
+        if (request.poUnitPrice() == null || request.poUnitPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("PO unit price must be greater than 0");
         }
     }
 }
