@@ -140,8 +140,11 @@ Registered by `VendorCommands` in `vendor-component`'s `.osgi` package, scope `v
 | `vendor:list` | List every vendor with id, name, status and rating |
 | `vendor:register <name> <regNo>` | Register a vendor (adds two valid dummy documents automatically) |
 | `vendor:approve <id>` | Approve a PENDING vendor |
+| `vendor:reject <id> <reason>` | Reject a PENDING vendor with a reason |
 | `vendor:rate <id> <poId> <score>` | Records a same-day delivery for `<poId>` then rates it (so the demo is one step) |
 | `vendor:suspend <id> <days>` | Suspend a vendor for `<days>` days from today |
+| `vendor:blacklist <id> <reason>` | Blacklist a vendor permanently |
+| `vendor:reactivate <id>` | Reactivate a SUSPENDED vendor (a blacklisted one is refused) |
 | `vendor:report` | Print the performance report for every vendor, all time |
 
 ### Demo script (OSGi)
