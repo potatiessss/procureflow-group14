@@ -23,8 +23,11 @@ import java.util.List;
         "osgi.command.function=list",
         "osgi.command.function=register",
         "osgi.command.function=approve",
+        "osgi.command.function=reject",
         "osgi.command.function=rate",
         "osgi.command.function=suspend",
+        "osgi.command.function=blacklist",
+        "osgi.command.function=reactivate",
         "osgi.command.function=report"
 })
 public class VendorCommands {
@@ -65,6 +68,11 @@ public class VendorCommands {
         System.out.println("Vendor " + id + " is now " + vendor.status());
     }
 
+    public void reject(long id, String... reason) {
+        VendorResponse vendor = vendorService.rejectVendor(id, "gogo-demo", join(reason));
+        System.out.println("Vendor " + id + " is now " + vendor.status());
+    }
+
     public void rate(long id, long poId, int score) {
         // rateVendor requires a recorded delivery first - the shell has no separate
         // "deliver" command, so record a same-day delivery here to keep this a single step.
@@ -77,6 +85,16 @@ public class VendorCommands {
         VendorResponse vendor = vendorService.suspendVendor(
                 id, "gogo-demo", "Suspended via Gogo demo", LocalDate.now().plusDays(days));
         System.out.println("Vendor " + id + " suspended until " + vendor.suspendedUntil());
+    }
+
+    public void blacklist(long id, String... reason) {
+        VendorResponse vendor = vendorService.blacklistVendor(id, "gogo-demo", join(reason));
+        System.out.println("Vendor " + id + " is now " + vendor.status());
+    }
+
+    public void reactivate(long id) {
+        VendorResponse vendor = vendorService.reactivateVendor(id, "gogo-demo");
+        System.out.println("Vendor " + id + " is now " + vendor.status());
     }
 
     public void report() {
@@ -92,5 +110,10 @@ public class VendorCommands {
                 "%d  %-20s avgRating=%.1f ratedOrders=%d deliveries=%d onTime=%.0f%% mismatches=%d%n",
                 entry.vendorId(), entry.vendorName(), entry.averageRating(), entry.ratedOrderCount(),
                 entry.deliveryCount(), entry.onTimeDeliveryRate() * 100, entry.mismatchCount()));
+    }
+
+    // Gogo splits the reason on spaces, so join the words back together.
+    private static String join(String[] words) {
+        return words == null || words.length == 0 ? "No reason given" : String.join(" ", words);
     }
 }
