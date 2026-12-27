@@ -164,11 +164,37 @@ Try `stop <vendor-component bundle-id>` (see it in `lb`) then `scr:list`/`vendor
 3. In your `*-component` module: a repository interface, an in-memory implementation of it, a `*ServiceImpl` with your business rules (plain Java, constructor injection), and JUnit 5 tests using the in-memory repository as a fake.
 4. Add an OSGi wrapper in a `.osgi` sub-package: `@Component(service = YourService.class)` class with an `@Activate` method that builds `new YourServiceImpl(new InMemoryYourRepository())`.
 5. In `app-springboot`: a `@Configuration` class wiring real beans (a JPA-backed repository adapter + your `*ServiceImpl`), and a `@RestController`.
-6. In `app-osgi/pom.xml`: add your component as a dependency so `maven-dependency-plugin` copies its bundle into `target/bundles/` too.
+6. `app-osgi/pom.xml` already lists all five component bundles, so nothing to add there.
+
+### Checklist before you open a PR
+
+Most of these are things that compile fine but break once all modules are merged.
+
+- **Class names** - use the names in the component diagrams in the report:
+
+  | Module | Controller | Impl | JPA repository | Entity | OSGi component | Gogo commands |
+  |---|---|---|---|---|---|---|
+  | 2 Purchasing | `PurchasingController` | `PurchasingServiceImpl` | `PurchaseOrderJpaRepository` | `PurchaseOrder` | `PurchasingServiceComponent` | `PurchasingCommands` |
+  | 4 Notification | `NotificationController` | `NotificationServiceImpl` | `AuditLogJpaRepository` | `AuditLog` | `NotificationServiceComponent` | `NotificationCommands` |
+  | 5 Workflow | `ApprovalController` | `WorkflowServiceImpl` | `ApprovalRequestJpaRepository` | `ApprovalRequest` | `WorkflowServiceComponent` | `WorkflowCommands` |
+
+- **Module 5 controller** - don't call it `WorkflowController`. `com.workflow` already has one on `/api/workflows`, and two beans with the same name stop the app from starting. Use `ApprovalController` on `/api/approvals`.
+- **Module 4 entity** - `AuditEntry` in base-library is a `record`, so it can't be a JPA entity. Save `AuditLog` (table `audit_logs`) and map it to `AuditEntry` when returning.
+- **Entities live in base-library**, in your module's package (same as `com.procureflow.vendor.Vendor`). Repositories and adapters live in `app-springboot` under `com.procureflow.<module>.repository`.
+- **Register your packages** in `WorkflowApprovalApplication`: add `com.procureflow.<module>` to `@EntityScan` and `com.procureflow.<module>.repository` to `@EnableJpaRepositories`. Without this your tables and repositories are silently ignored.
+- **Add your component to `app-springboot/pom.xml`** (copy the `vendor-component` dependency block). Right now only vendor and invoice are there.
+- **Table names** - don't reuse `users`, `workflows`, `approval_steps` or `approval_history`; `com.workflow` owns them.
+- **base-library interfaces** - only add methods. `sendAlert`, `recordAudit`, `getAuditTrail`, `startApproval`, `getStatus`, `approve` and `reject` are already called by Vendor and Invoice, so their signatures must not change.
+- **Approvals** - Vendor saves the id returned by `startApproval()` on the vendor, and later calls `approve(id, ...)` / `reject(id, ...)` with that same id when the manager decides. Module 5 must keep that working (return a real id, accept `VENDOR_ONBOARDING` and `PURCHASE_REQUISITION`). Module 2 should do the same: save the id on the requisition and check `getStatus(id)` is approved before generating the PO.
+- **Module 2 links** - quotations use `vendorService.listApprovedVendors()`, goods received must call `vendorService.recordDelivery(...)`, and generating a PO calls `notificationService.sendAlert(...)`. Department budgets are seeded at startup (no Create Budget use case).
+- **Controllers** need `@SecurityRequirement(name = "bearerAuth")` and `@PreAuthorize("hasRole('EMPLOYEE')")` / `'MANAGER'` / `'ADMIN'` on each endpoint.
+- **OSGi references** to other modules are `cardinality = OPTIONAL, policy = DYNAMIC`, so your bundle still starts when the others are stopped.
+- `mvn clean install` passes from the root.
 
 ## Team rules
 
-- Each member works on their own branch (`module/vendor`, `module/purchasing`, `module/invoice`, `module/notification`, `module/workflow`) and merges through a pull request.
+- Each member works on their own branch (`module/vendor`, `module/purchasing`, `module/invoice`, `module/notification`, `module/workflow`) and merges through a pull request. Start from an up-to-date master (`git checkout master && git pull`, then `git checkout -b module/<name>`), and don't merge your own PR - Melissa reviews it first.
+- Don't delete anything in `com.workflow`; it's the existing system.
 - Don't edit another member's `*-component` folder.
 - Changes to `base-library` must be announced in the group chat first - everyone depends on it.
 
