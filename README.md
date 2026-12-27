@@ -183,6 +183,7 @@ Most of these are things that compile fine but break once all modules are merged
 
 - **Module 5 controller** - don't call it `WorkflowController`. `com.workflow` already has one on `/api/workflows`, and two beans with the same name stop the app from starting. Use `ApprovalController` on `/api/approvals`.
 - **Module 4 entity** - `AuditEntry` in base-library is a `record`, so it can't be a JPA entity. Save `AuditLog` (table `audit_logs`) and map it to `AuditEntry` when returning.
+- **Package names in your component** - only use sub-packages like `com.procureflow.<module>.impl` and `com.procureflow.<module>.osgi`. `com.procureflow.<module>` itself belongs to base-library. If your component has a class in that package too, OSGi treats it as private to your bundle and stops importing it, so your interface class can't be found at runtime (NoClassDefFoundError).
 - **Entities live in base-library**, in your module's package (same as `com.procureflow.vendor.Vendor`). Repositories and adapters live in `app-springboot` under `com.procureflow.<module>.repository`.
 - **Register your packages** in `WorkflowApprovalApplication`: add `com.procureflow.<module>` to `@EntityScan` and `com.procureflow.<module>.repository` to `@EnableJpaRepositories`. Without this your tables and repositories are silently ignored.
 - **Add your component to `app-springboot/pom.xml`** (copy the `vendor-component` dependency block). Right now only vendor and invoice are there.
