@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -41,12 +42,20 @@ public class Vendor {
 
     private String phone;
 
+    private String address;
+
     @Enumerated(EnumType.STRING)
     private VendorStatus status;
 
     private double rating;
 
     private int ratingCount;
+
+    // Id of the approval request raised with WorkflowService for onboarding.
+    private Long approvalRequestId;
+
+    // Only set while status is SUSPENDED; cleared on reactivate/blacklist.
+    private LocalDate suspendedUntil;
 
     private LocalDateTime createdAt;
 }

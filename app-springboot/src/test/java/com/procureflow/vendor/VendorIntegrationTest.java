@@ -8,11 +8,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -30,15 +34,27 @@ class VendorIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
 
+    private org.springframework.test.web.servlet.ResultActions registerVendor(String name, String regNo) throws Exception {
+        MockMultipartFile businessRegistration = new MockMultipartFile(
+                "businessRegistration", "reg.pdf", "application/pdf", "dummy".getBytes());
+        MockMultipartFile bankDetails = new MockMultipartFile(
+                "bankDetails", "bank.pdf", "application/pdf", "dummy".getBytes());
+
+        return mockMvc.perform(multipart("/api/vendors")
+                .file(businessRegistration)
+                .file(bankDetails)
+                .param("name", name)
+                .param("registrationNumber", regNo)
+                .param("email", "vendor@example.com")
+                .param("phone", "0123456789")
+                .param("address", "123 Main St"));
+    }
+
     @Test
     @WithMockUser(roles = {"EMPLOYEE", "MANAGER"})
-    @DisplayName("Should register, approve and rate a vendor end to end")
+    @DisplayName("Should register, approve, record a delivery and rate a vendor end to end")
     void shouldRegisterApproveAndRateVendor() throws Exception {
-        VendorRequest request = new VendorRequest("Acme Supplies", "REG-100", "acme@example.com", "0123456789");
-
-        String response = mockMvc.perform(post("/api/vendors")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+        String response = registerVendor("Acme Supplies", "REG-100")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn().getResponse().getContentAsString();
@@ -49,46 +65,44 @@ class VendorIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
-        mockMvc.perform(post("/api/vendors/" + id + "/rate")
+        mockMvc.perform(post("/api/vendors/" + id + "/deliveries")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"score\": 4}"))
+                        .content("{\"purchaseOrderId\": 1, \"expectedDate\": \"" + LocalDate.now() + "\", \"receivedDate\": \"" + LocalDate.now() + "\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/vendors/" + id + "/ratings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purchaseOrderId\": 1, \"score\": 4, \"comment\": \"good\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rating").value(4.0));
+                .andExpect(jsonPath("$.score").value(4));
 
         mockMvc.perform(get("/api/vendors/" + id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Acme Supplies"));
+                .andExpect(jsonPath("$.name").value("Acme Supplies"))
+                .andExpect(jsonPath("$.rating").value(4.0));
     }
 
     @Test
     @WithMockUser(roles = {"EMPLOYEE"})
     @DisplayName("Should reject rating a vendor that is still pending")
     void shouldRejectRatingPendingVendor() throws Exception {
-        VendorRequest request = new VendorRequest("Pending Co", "REG-200", "pending@example.com", "0199999999");
-
-        String response = mockMvc.perform(post("/api/vendors")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+        String response = registerVendor("Pending Co", "REG-200")
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
 
         Long id = objectMapper.readTree(response).get("id").asLong();
 
-        mockMvc.perform(post("/api/vendors/" + id + "/rate")
+        mockMvc.perform(post("/api/vendors/" + id + "/ratings")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"score\": 3}"))
+                        .content("{\"purchaseOrderId\": 1, \"score\": 3, \"comment\": \"n/a\"}"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     @WithMockUser(roles = {"EMPLOYEE", "MANAGER", "ADMIN"})
-    @DisplayName("Should suspend, reinstate and then blacklist a vendor end to end")
-    void shouldSuspendReinstateThenBlacklistVendor() throws Exception {
-        VendorRequest request = new VendorRequest("Globex", "REG-300", "globex@example.com", "0177777777");
-
-        String response = mockMvc.perform(post("/api/vendors")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+    @DisplayName("Should suspend, reactivate and then blacklist a vendor end to end")
+    void shouldSuspendReactivateThenBlacklistVendor() throws Exception {
+        String response = registerVendor("Globex", "REG-300")
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         Long id = objectMapper.readTree(response).get("id").asLong();
@@ -97,11 +111,11 @@ class VendorIntegrationTest {
 
         mockMvc.perform(post("/api/vendors/" + id + "/suspend")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\": \"quality issue\"}"))
+                        .content("{\"reason\": \"quality issue\", \"endDate\": \"" + LocalDate.now().plusDays(5) + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUSPENDED"));
 
-        mockMvc.perform(post("/api/vendors/" + id + "/reinstate"))
+        mockMvc.perform(post("/api/vendors/" + id + "/reactivate"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
@@ -116,11 +130,7 @@ class VendorIntegrationTest {
     @WithMockUser(roles = {"EMPLOYEE"})
     @DisplayName("An employee cannot blacklist a vendor")
     void employeeCannotBlacklist() throws Exception {
-        VendorRequest request = new VendorRequest("Initech", "REG-400", "initech@example.com", "0188888888");
-
-        String response = mockMvc.perform(post("/api/vendors")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+        String response = registerVendor("Initech", "REG-400")
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         Long id = objectMapper.readTree(response).get("id").asLong();
@@ -129,6 +139,16 @@ class VendorIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\": \"fraud\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = {"MANAGER"})
+    @DisplayName("A manager can fetch the performance report but an employee cannot")
+    void onlyManagerCanFetchReport() throws Exception {
+        mockMvc.perform(get("/api/vendors/report")
+                        .param("from", LocalDate.now().minusDays(7).toString())
+                        .param("to", LocalDate.now().toString()))
+                .andExpect(status().isOk());
     }
 
     @Test

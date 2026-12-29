@@ -1,9 +1,19 @@
 package com.procureflow.workflow;
 
+import java.math.BigDecimal;
+
 /**
  * Module 5 (Workflow & Approval Engine) business contract.
- * TODO: group to agree on methods (amount-based routing, approve/reject/
- * request-changes, delegation, SLA auto-escalation, per-department chains).
  */
 public interface WorkflowService {
+
+    Long startApproval(String requestType, Long referenceId, BigDecimal amount, String department, String requestedBy);
+
+    ApprovalStatus getStatus(Long approvalRequestId);
+
+    void approve(Long approvalRequestId, String approver, String comment);
+
+    void reject(Long approvalRequestId, String approver, String comment);
+
+    // Other methods to be added by the module owner.
 }

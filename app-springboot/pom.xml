@@ -29,10 +29,20 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-    <groupId>com.procureflow</groupId>
-    <artifactId>purchasing-component</artifactId>
-    <version>${project.version}</version>
-</dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>purchasing-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>invoice-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.procureflow</groupId>
+            <artifactId>notification-component</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <!-- Spring Boot Starters -->
         <dependency>
@@ -66,6 +76,13 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- OpenPDF - only used by the Vendor module's /report/pdf endpoint -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
         </dependency>
 
         <!-- Lombok - compile-time only -->
