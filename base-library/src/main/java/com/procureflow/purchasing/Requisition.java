@@ -1,10 +1,16 @@
 package com.procureflow.purchasing;
 
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 
+@Entity
+@Table(name = "purchase_requisitions")
 public class Requisition {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private Long employeeId;
     private String department;
     private String itemName;

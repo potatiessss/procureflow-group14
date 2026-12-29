@@ -1,10 +1,16 @@
 package com.procureflow.purchasing;
 
+import jakarta.persistence.*;
 import java.time.LocalDate;
 
+@Entity
+@Table(name = "goods_receipts")
 public class GoodsReceipt {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private Long purchaseOrderId;
     private int receivedQuantity;
     private LocalDate receivedDate;

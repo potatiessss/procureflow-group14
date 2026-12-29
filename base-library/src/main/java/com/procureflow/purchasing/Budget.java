@@ -1,10 +1,15 @@
 package com.procureflow.purchasing;
 
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 
+@Entity
+@Table(name = "department_budgets")
 public class Budget {
 
+    @Id
     private String department;
+
     private BigDecimal totalBudget;
     private BigDecimal availableBudget;
 
