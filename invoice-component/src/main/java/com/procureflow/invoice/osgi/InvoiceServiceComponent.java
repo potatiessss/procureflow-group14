@@ -12,6 +12,7 @@ import com.procureflow.invoice.ThreeWayMatchRequest;
 import com.procureflow.invoice.impl.InMemoryInvoiceRepository;
 import com.procureflow.invoice.impl.InMemoryPaymentRepository;
 import com.procureflow.invoice.impl.InvoiceServiceImpl;
+import com.procureflow.notification.NotificationService;
 import com.procureflow.vendor.VendorService;
 
 import org.osgi.service.component.annotations.Activate;
@@ -27,6 +28,9 @@ public class InvoiceServiceComponent implements InvoiceService {
     @Reference(cardinality = ReferenceCardinality.OPTIONAL)
     private volatile VendorService vendorService;
 
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL)
+    private volatile NotificationService notificationService;
+
     private InvoiceServiceImpl delegate;
 
     @Activate
@@ -34,7 +38,8 @@ public class InvoiceServiceComponent implements InvoiceService {
         this.delegate = new InvoiceServiceImpl(
                 new InMemoryInvoiceRepository(),
                 new InMemoryPaymentRepository(),
-                vendorService);
+                vendorService,
+                notificationService);
     }
 
     @Override

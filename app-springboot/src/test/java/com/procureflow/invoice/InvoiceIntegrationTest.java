@@ -1,6 +1,8 @@
 package com.procureflow.invoice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procureflow.notification.AuditEntry;
+import com.procureflow.notification.NotificationService;
 import com.procureflow.vendor.DocumentType;
 import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorRequest;
@@ -21,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,6 +38,7 @@ class InvoiceIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private VendorService vendorService;
+    @Autowired private NotificationService notificationService;
 
     private Long createApprovedVendor(String regNo) {
         List<VendorDocument> docs = List.of(
@@ -111,6 +115,10 @@ class InvoiceIntegrationTest {
         mockMvc.perform(get("/api/invoices/" + invoiceId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAID"));
+
+        List<AuditEntry> trail = notificationService.getAuditTrail("INVOICE", invoiceId);
+        assertEquals(1, trail.size());
+        assertEquals("PAYMENT_RECORDED", trail.get(0).action());
     }
 
     @Test
@@ -151,6 +159,10 @@ class InvoiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("MATCHED"))
                 .andExpect(jsonPath("$.matchStatus").value("RESOLVED"));
+
+        List<AuditEntry> trail = notificationService.getAuditTrail("INVOICE", invoiceId);
+        assertEquals(1, trail.size());
+        assertEquals("MISMATCH_RESOLVED", trail.get(0).action());
     }
 
     @Test

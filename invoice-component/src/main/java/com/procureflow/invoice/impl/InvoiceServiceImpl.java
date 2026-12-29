@@ -11,6 +11,7 @@ import com.procureflow.invoice.PaymentStatus;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
+import com.procureflow.notification.NotificationService;
 import com.procureflow.vendor.VendorService;
 
 import java.math.BigDecimal;
@@ -20,21 +21,34 @@ import java.util.NoSuchElementException;
 
 public class InvoiceServiceImpl implements InvoiceService {
 
+    private static final String ENTITY_TYPE_INVOICE = "INVOICE";
+    private static final String DEFAULT_ACTOR = "system";
+
     private final InvoiceRepository invoiceRepository;
     private final PaymentRepository paymentRepository;
     private final VendorService vendorService;
+    private final NotificationService notificationService;
 
     public InvoiceServiceImpl(InvoiceRepository invoiceRepository, PaymentRepository paymentRepository) {
-        this(invoiceRepository, paymentRepository, null);
+        this(invoiceRepository, paymentRepository, null, null);
     }
 
     public InvoiceServiceImpl(
             InvoiceRepository invoiceRepository,
             PaymentRepository paymentRepository,
             VendorService vendorService) {
+        this(invoiceRepository, paymentRepository, vendorService, null);
+    }
+
+    public InvoiceServiceImpl(
+            InvoiceRepository invoiceRepository,
+            PaymentRepository paymentRepository,
+            VendorService vendorService,
+            NotificationService notificationService) {
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
         this.vendorService = vendorService;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -152,7 +166,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
 
         invoice.setUpdatedAt(LocalDateTime.now());
-        return invoiceRepository.save(invoice);
+        Invoice saved = invoiceRepository.save(invoice);
+        String action = request.approveOverride() ? "MISMATCH_RESOLVED" : "MISMATCH_REJECTED";
+        recordAudit(saved.getId(), action, saved.getResolutionNotes());
+        return saved;
     }
 
     @Override
@@ -228,6 +245,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setUpdatedAt(now);
         invoiceRepository.save(invoice);
+        recordAudit(
+                invoice.getId(),
+                "PAYMENT_RECORDED",
+                "Payment " + saved.getId() + " recorded with reference " + saved.getPaymentReference());
 
         return saved;
     }
@@ -257,6 +278,13 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (request.dueDate().isBefore(request.invoiceDate())) {
             throw new IllegalArgumentException("Due date cannot be before invoice date");
         }
+    }
+
+    private void recordAudit(Long invoiceId, String action, String detail) {
+        if (notificationService == null) {
+            return;
+        }
+        notificationService.recordAudit(ENTITY_TYPE_INVOICE, invoiceId, action, DEFAULT_ACTOR, detail);
     }
 
     private void validateApprovedVendor(Long vendorId) {
