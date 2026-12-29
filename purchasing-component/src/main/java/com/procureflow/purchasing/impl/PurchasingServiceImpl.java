@@ -1,13 +1,15 @@
 package com.procureflow.purchasing.impl;
 
 import com.procureflow.purchasing.*;
-import com.procureflow.vendor.Vendor;
+import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.procureflow.vendor.VendorStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class PurchasingServiceImpl implements PurchasingService {
 
@@ -100,6 +102,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         return repository.saveRequisition(requisition);
     }
+
     // UC2.2 - Compare three vendor quotations
     @Override
     public Quotation compareQuotations(
@@ -118,10 +121,17 @@ public class PurchasingServiceImpl implements PurchasingService {
                     "Exactly three quotations are required");
         }
 
-        // Validate all quotations
-        for (int i = 0; i < quotations.size(); i++) {
+        // UC2.2 uses Module 1's public service to fetch approved vendors once.
+        Set<Long> approvedVendorIds = new HashSet<>();
+        for (VendorResponse vendor : vendorService.listApprovedVendors()) {
+            if (vendor != null && vendor.status() == VendorStatus.APPROVED) {
+                approvedVendorIds.add(vendor.id());
+            }
+        }
 
-            Quotation quotation = quotations.get(i);
+        // Validate the entire batch before saving any quotation.
+        Set<Long> submittedVendorIds = new HashSet<>();
+        for (Quotation quotation : quotations) {
 
             if (quotation == null || quotation.getVendorId() == null) {
                 throw new IllegalArgumentException("Vendor is required");
@@ -132,21 +142,14 @@ public class PurchasingServiceImpl implements PurchasingService {
                 throw new IllegalArgumentException("Invalid quotation price");
             }
 
-            Vendor vendor = vendorService.getVendor(
-                    quotation.getVendorId());
-
-            if (vendor == null ||
-                    vendor.getStatus() != VendorStatus.APPROVED) {
+            if (!approvedVendorIds.contains(quotation.getVendorId())) {
                 throw new IllegalArgumentException(
                         "Vendor must be approved");
             }
 
-            for (int j = 0; j < i; j++) {
-                if (quotation.getVendorId().equals(
-                        quotations.get(j).getVendorId())) {
-                    throw new IllegalArgumentException(
-                            "Vendors must be different");
-                }
+            if (!submittedVendorIds.add(quotation.getVendorId())) {
+                throw new IllegalArgumentException(
+                        "Vendors must be different");
             }
         }
 
@@ -174,28 +177,28 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         return bestQuotation;
     }
-    // UC2.3 - Approve requisition
+
+    // UC2.3 - Approve a quoted requisition and generate its purchase order.
     @Override
     public PurchaseOrder approveRequisition(Long requisitionId) {
+        return processPurchaseOrder(requisitionId, true);
+    }
+
+    // Generate an order for a requisition that was already approved.
+    @Override
+    public PurchaseOrder generatePurchaseOrder(Long requisitionId) {
+        return processPurchaseOrder(requisitionId, false);
+    }
+
+    private PurchaseOrder processPurchaseOrder(
+            Long requisitionId, boolean approveNow) {
 
         Requisition requisition = getRequisition(requisitionId);
 
-        if (!"QUOTED".equals(requisition.getStatus())) {
+        if (approveNow && !"QUOTED".equals(requisition.getStatus())) {
             throw new IllegalArgumentException(
                     "Requisition must have quotations first");
         }
-
-        requisition.setStatus("APPROVED");
-        repository.saveRequisition(requisition);
-
-        return generatePurchaseOrder(requisitionId);
-    }
-
-    // Automatically generate purchase order
-    @Override
-    public PurchaseOrder generatePurchaseOrder(Long requisitionId) {
-
-        Requisition requisition = getRequisition(requisitionId);
 
         PurchaseOrder existingOrder =
                 repository.findPurchaseOrderByRequisitionId(requisitionId);
@@ -204,7 +207,7 @@ public class PurchasingServiceImpl implements PurchasingService {
             return existingOrder;
         }
 
-        if (!"APPROVED".equals(requisition.getStatus())) {
+        if (!approveNow && !"APPROVED".equals(requisition.getStatus())) {
             throw new IllegalArgumentException(
                     "Requisition is not approved");
         }
@@ -226,11 +229,12 @@ public class PurchasingServiceImpl implements PurchasingService {
             }
         }
 
-        Vendor vendor = vendorService.getVendor(
+        // Recheck the selected vendor in case approval changed after quotation.
+        VendorResponse vendor = vendorService.getVendor(
                 bestQuotation.getVendorId());
 
         if (vendor == null ||
-                vendor.getStatus() != VendorStatus.APPROVED) {
+                vendor.status() != VendorStatus.APPROVED) {
             throw new IllegalArgumentException(
                     "Selected vendor is not approved");
         }
@@ -242,6 +246,12 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         if (total.compareTo(budget.getAvailableBudget()) > 0) {
             throw new IllegalArgumentException("Insufficient budget");
+        }
+
+        // Keep the requisition QUOTED if vendor or budget validation fails.
+        if (approveNow) {
+            requisition.setStatus("APPROVED");
+            repository.saveRequisition(requisition);
         }
 
         PurchaseOrder order = new PurchaseOrder();
@@ -264,6 +274,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         return repository.savePurchaseOrder(order);
     }
+
     // UC2.4 - Record goods received
     @Override
     public GoodsReceipt recordGoodsReceived(
@@ -311,6 +322,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         return repository.saveGoodsReceipt(receipt);
     }
+
     // UC2.5 - Cancel purchase order
     @Override
     public PurchaseOrder cancelPurchaseOrder(Long purchaseOrderId) {
@@ -345,6 +357,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         return repository.savePurchaseOrder(order);
     }
+
     @Override
     public Requisition getRequisition(Long requisitionId) {
 
@@ -402,4 +415,3 @@ public class PurchasingServiceImpl implements PurchasingService {
         repository.savePurchaseOrder(order);
     }
 }
-
