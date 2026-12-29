@@ -14,7 +14,7 @@
     <artifactId>workflow-component</artifactId>
     <packaging>jar</packaging>
     <name>workflow-component</name>
-    <description>Module 5 (Workflow &amp; Approval Engine, owned by Aysheh Ahmad; modified from the base app). Placeholder - see vendor-component for the pattern to follow.</description>
+    <description>Module 5 (Workflow &amp; Approval Engine, owned by Aysheh Ahmad; modified from the base app).</description>
 
     <dependencies>
         <dependency>
