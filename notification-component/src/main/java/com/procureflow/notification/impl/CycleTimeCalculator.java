@@ -39,7 +39,7 @@ class CycleTimeCalculator {
             "VENDOR", Set.of("APPROVED", "REJECTED", "SUSPENDED", "BLACKLISTED", "REACTIVATED"),
             "REQUISITION", Set.of("ORDERED", "REJECTED", "CANCELLED"),
             "PURCHASE_ORDER", Set.of("CLOSED", "CANCELLED"),
-            "INVOICE", Set.of("PAID", "REJECTED"),
+            "INVOICE", Set.of("PAID", "REJECTED", "PAYMENT_RECORDED", "MISMATCH_REJECTED"),
             "PAYMENT", Set.of("PAID", "CANCELLED"),
             "APPROVAL_REQUEST", Set.of("APPROVED", "REJECTED"));
 
