@@ -3,12 +3,16 @@ package com.procureflow.invoice;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.procureflow.notification.AuditEntry;
 import com.procureflow.notification.NotificationService;
+import com.procureflow.notification.UserNotification;
 import com.procureflow.vendor.DocumentType;
 import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorRequest;
 import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.workflow.WorkflowApprovalApplication;
+import com.workflow.entity.User;
+import com.workflow.enums.Role;
+import com.workflow.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +43,7 @@ class InvoiceIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private VendorService vendorService;
     @Autowired private NotificationService notificationService;
+    @Autowired private UserRepository userRepository;
 
     private Long createApprovedVendor(String regNo) {
         List<VendorDocument> docs = List.of(
@@ -126,6 +131,15 @@ class InvoiceIntegrationTest {
     @DisplayName("Should flag mismatch and allow manager override resolution")
     void shouldFlagAndResolveMismatch() throws Exception {
         Long vendorId = createApprovedVendor("INV-REG-200");
+        if (!userRepository.existsByUsername("inv.manager")) {
+            userRepository.save(User.builder()
+                    .username("inv.manager")
+                    .email("inv.manager@example.com")
+                    .password("not-used")
+                    .fullName("inv.manager")
+                    .role(Role.MANAGER)
+                    .build());
+        }
 
         InvoiceCaptureRequest captureRequest = new InvoiceCaptureRequest(
                 "INV-IT-002",
@@ -151,6 +165,11 @@ class InvoiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("MISMATCH_FLAGGED"))
                 .andExpect(jsonPath("$.matchStatus").value("MISMATCH_PRICE"));
+
+        List<UserNotification> alerts = notificationService.getNotifications("inv.manager");
+        assertEquals(true, alerts.stream().anyMatch(
+                alert -> "INVOICE_MISMATCH".equals(alert.eventType())
+                        && alert.message().contains("INV-IT-002")));
 
         mockMvc.perform(post("/api/invoices/" + invoiceId + "/resolve-mismatch")
                         .contentType(MediaType.APPLICATION_JSON)

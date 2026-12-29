@@ -141,8 +141,16 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         invoice.setUpdatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(invoice);
-        if (saved.getStatus() == InvoiceStatus.MISMATCH_FLAGGED && vendorService != null) {
-            vendorService.recordInvoiceMismatch(saved.getVendorId(), saved.getId(), saved.getMismatchReason());
+        if (saved.getStatus() == InvoiceStatus.MISMATCH_FLAGGED) {
+            if (vendorService != null) {
+                vendorService.recordInvoiceMismatch(saved.getVendorId(), saved.getId(), saved.getMismatchReason());
+            }
+            if (notificationService != null) {
+                notificationService.sendAlert(
+                        "INVOICE_MISMATCH",
+                        "MANAGER",
+                        "Invoice " + saved.getInvoiceNumber() + " flagged for mismatch: " + saved.getMismatchReason());
+            }
         }
         return saved;
     }

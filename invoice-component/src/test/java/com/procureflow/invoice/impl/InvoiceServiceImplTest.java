@@ -157,6 +157,8 @@ class InvoiceServiceImplTest {
         assertEquals(InvoiceStatus.MISMATCH_FLAGGED, bothResult.getStatus());
         assertEquals(MatchStatus.MISMATCH_BOTH, bothResult.getMatchStatus());
         assertEquals(3, vendorService.getRecordedMismatches().size());
+        assertEquals(3, notificationService.getSentAlerts().size());
+        assertEquals("INVOICE_MISMATCH:MANAGER", notificationService.getSentAlerts().get(0));
     }
 
     @Test
@@ -246,7 +248,12 @@ class InvoiceServiceImplTest {
     }
 
     private static class StubNotificationService implements NotificationService {
+        private final List<String> sentAlerts = new ArrayList<>();
         private final List<String> recordedAudits = new ArrayList<>();
+
+        List<String> getSentAlerts() {
+            return sentAlerts;
+        }
 
         List<String> getRecordedAudits() {
             return recordedAudits;
@@ -254,7 +261,7 @@ class InvoiceServiceImplTest {
 
         @Override
         public void sendAlert(String eventType, String recipientRole, String message) {
-            // No-op for invoice unit tests
+            sentAlerts.add(eventType + ":" + recipientRole);
         }
 
         @Override
