@@ -274,6 +274,20 @@ class NotificationServiceImplTest {
     }
 
     @Test
+    void getCycleTimeReport_paidAndRejectedInvoices_countAsCompleted() {
+        LocalDateTime firstStepAt = LocalDateTime.of(2026, 12, 5, 8, 0);
+        recordAuditAt(firstStepAt, "INVOICE", 1L, "MISMATCH_RESOLVED");
+        recordAuditAt(firstStepAt.plusHours(4), "INVOICE", 1L, "PAYMENT_RECORDED");
+        recordAuditAt(firstStepAt, "INVOICE", 2L, "MISMATCH_REJECTED");
+
+        CycleTimeReport report = service.getCycleTimeReport(DECEMBER_1, DECEMBER_31, "INVOICE");
+
+        assertEquals(2, report.requestsCompleted());
+        assertEquals(0, report.requestsInProgress());
+        assertEquals("INVOICE: MISMATCH_RESOLVED to PAYMENT_RECORDED", report.bottleneckStage());
+    }
+
+    @Test
     void getCycleTimeReport_requestTypeGiven_usesOnlyThatType() {
         LocalDateTime firstStepAt = LocalDateTime.of(2026, 12, 5, 8, 0);
         recordAuditAt(firstStepAt, "VENDOR", 1L, "REGISTERED");

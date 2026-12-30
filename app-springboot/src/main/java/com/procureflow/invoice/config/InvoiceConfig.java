@@ -8,6 +8,7 @@ import com.procureflow.invoice.repository.InvoiceJpaRepository;
 import com.procureflow.invoice.repository.JpaInvoiceRepositoryAdapter;
 import com.procureflow.invoice.repository.JpaPaymentRepositoryAdapter;
 import com.procureflow.invoice.repository.PaymentJpaRepository;
+import com.procureflow.notification.NotificationService;
 import com.procureflow.vendor.VendorService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,8 @@ public class InvoiceConfig {
     public InvoiceService invoiceService(
             InvoiceRepository invoiceRepository,
             PaymentRepository paymentRepository,
-            VendorService vendorService) {
-        return new InvoiceServiceImpl(invoiceRepository, paymentRepository, vendorService);
+            VendorService vendorService,
+            NotificationService notificationService) {
+        return new InvoiceServiceImpl(invoiceRepository, paymentRepository, vendorService, notificationService);
     }
 }
