@@ -19,7 +19,7 @@ On top of that base, five modules are being added, one per group member:
 | 2 | Purchase Requisition & Ordering | Saufi Husna | Placeholder |
 | 3 | Invoice Matching & Payment | Ng Yu Heng | Placeholder |
 | 4 | Notification, Audit & Process Analytics | Tiew Yi Xu | Placeholder (modified from base app) |
-| 5 | Workflow & Approval Engine | Aysheh Ahmad | Placeholder (modified from base app) |
+| 5 | Workflow & Approval Engine | Aysheh Ahmad | **Built** (modified from base app) |
 
 ## Structure
 
@@ -31,7 +31,7 @@ procureflow/
 ├── purchasing-component/     Module 2: Purchase Requisition & Ordering (placeholder)
 ├── invoice-component/        Module 3: Invoice Matching & Payment (placeholder)
 ├── notification-component/   Module 4: Notification, Audit & Process Analytics (placeholder)
-├── workflow-component/       Module 5: Workflow & Approval Engine (placeholder)
+├── workflow-component/       Module 5: Workflow & Approval Engine (built)
 ├── app-springboot/           Spring Boot app: the base app (com.workflow) + Spring wiring for the components
 ├── app-osgi/                 OSGi launcher: embeds Apache Felix, installs/starts the bundles
 ├── docker-compose.yml        PostgreSQL for the Spring Boot version
@@ -97,6 +97,28 @@ A suspended vendor whose end date has passed is reactivated automatically by a d
 
 Until Module 5 (Workflow) and Module 4 (Notification) exist as real Spring beans, `VendorFallbackConfig` wires in-memory fallbacks for `WorkflowService`/`NotificationService` via `@ConditionalOnMissingBean` - vendor registration still raises an approval request id and logs alerts/audit entries, just without a real backing module. Once those modules add their own `@Configuration` with a real bean, the fallback switches off automatically.
 
+### Module 5 (Workflow) endpoints
+
+All live under `/api/approvals`. The original `/api/workflows` endpoints still work as before.
+
+| Method | Path | Use case | Role |
+|---|---|---|---|
+| GET | `/rules` | List approval rules (UC5.1) | ADMIN |
+| POST | `/rules` | Add a rule, body `{requestType, department, minAmount, maxAmount, levels: [{approver, timeLimitHours, escalationContact}]}` (UC5.1) | ADMIN |
+| PUT | `/rules/{id}` | Change a rule, or switch it off with `active: false` (UC5.1) | ADMIN |
+| POST | `/` | Submit a requisition, body `{requisitionId, amount, department}` - normally called by Module 2 (UC5.2) | EMPLOYEE |
+| GET | `/pending` | Requests I can decide now, including delegated ones (UC5.3) | MANAGER, ADMIN |
+| GET | `/{id}` | One request with its earlier decisions (UC5.3) | the requester, MANAGER, ADMIN |
+| POST | `/{id}/approve` | Approve the current level, body `{comment}` (UC5.3) | MANAGER, ADMIN |
+| POST | `/{id}/reject` | Reject, comment required (UC5.3) | MANAGER, ADMIN |
+| POST | `/{id}/request-changes` | Send back to the requester, comment required (UC5.3) | MANAGER, ADMIN |
+| POST | `/delegations` | Delegate my approvals, body `{delegateTo, startDate, endDate, reason}` (UC5.4) | MANAGER, ADMIN |
+| POST | `/escalations?asOf=` | Run the overdue check now, or as if it were the `asOf` time, for testing and demos (UC5.5) | ADMIN |
+
+Default rules are added when the rules table is empty: a requisition below RM 5,000 needs a manager, from RM 5,000 it needs a manager and then an administrator, and a vendor needs a manager. `EscalationScheduler` runs the overdue check every hour.
+
+Vendors that were PENDING before Module 5 was merged have an approval id from the old in-memory fallback, which the real module does not know. Start with a fresh database (`docker compose down -v`) after merging.
+
 ### Demo script (Spring Boot)
 
 With the app running and Swagger UI open, as an EMPLOYEE/MANAGER/ADMIN user (register one of each via `/api/auth/register`, then use the returned JWT as a Bearer token):
@@ -146,6 +168,23 @@ Registered by `VendorCommands` in `vendor-component`'s `.osgi` package, scope `v
 | `vendor:blacklist <id> <reason>` | Blacklist a vendor permanently |
 | `vendor:reactivate <id>` | Reactivate a SUSPENDED vendor (a blacklisted one is refused) |
 | `vendor:report` | Print the performance report for every vendor, all time |
+
+### Gogo commands (Workflow)
+
+Registered by `WorkflowCommands`, scope `workflow`. The demo users are `officer1`, `manager1` and `admin1`, as in Module 4.
+
+| Command | What it does |
+|---|---|
+| `workflow:rules` | List the approval rules |
+| `workflow:addrule <department> <min> <max> <approver> [...]` | Add a requisition rule with one level per approver |
+| `workflow:submit <requisitionId> <amount> <department> <requester>` | Submit a requisition |
+| `workflow:pending <approver>` | List what this user can decide |
+| `workflow:status <id>` | Show one approval request |
+| `workflow:approve <id> <approver>` | Approve the current level |
+| `workflow:reject <id> <approver> <reason>` | Reject |
+| `workflow:changes <id> <approver> <reason>` | Request changes |
+| `workflow:delegate <approver> <delegateTo> <days> <reason>` | Delegate from today |
+| `workflow:escalate <hours>` | Run the overdue check as if that many hours had passed |
 
 ### Demo script (OSGi)
 
@@ -210,5 +249,5 @@ The brief allowed either keeping the base app's original package (`com.workflow`
 
 - The OSGi version uses in-memory repositories, not PostgreSQL - deliberate, see above.
 - Modules 2 and 3 are still placeholders (empty interface + README describing their use cases). Module 1's `/deliveries` and `/mismatches` endpoints (Spring Boot) and the automatic delivery recording in `vendor:rate` (OSGi) exist so that integration can be demoed before those modules are built.
-- Modules 4 (Notification) and 5 (Workflow) are also still placeholders. Vendor depends on their interfaces (`NotificationService`, `WorkflowService`) only - in Spring Boot, `VendorFallbackConfig` supplies in-memory fallback beans until real ones exist; in OSGi, the `@Reference`s are optional/dynamic so the Vendor bundle runs with or without those bundles installed.
+- Vendor depends on their interfaces (`NotificationService`, `WorkflowService`) only - in Spring Boot, `VendorFallbackConfig` supplies in-memory fallback beans until real ones exist; in OSGi, the `@Reference`s are optional/dynamic so the Vendor bundle runs with or without those bundles installed.
 - Vendor endpoints are locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.
