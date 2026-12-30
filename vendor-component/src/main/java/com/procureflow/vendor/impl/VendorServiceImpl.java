@@ -110,10 +110,12 @@ public class VendorServiceImpl implements VendorService {
             throw new InvalidVendorStateException("approved", vendor.getStatus());
         }
 
+        // Module 5 decides first, so the vendor is not saved as APPROVED if the approval is refused.
+        workflowService.approve(vendor.getApprovalRequestId(), manager, "Vendor onboarding approved");
+
         vendor.setStatus(VendorStatus.APPROVED);
         vendor = vendorRepository.save(vendor);
 
-        workflowService.approve(vendor.getApprovalRequestId(), manager, "Vendor onboarding approved");
         notificationService.recordAudit("VENDOR", id, "APPROVED", manager, "Vendor onboarding approved");
         notificationService.sendAlert("VENDOR_APPROVED", "EMPLOYEE",
                 "Vendor " + vendor.getName() + " was approved");
@@ -130,10 +132,11 @@ public class VendorServiceImpl implements VendorService {
             throw new InvalidVendorStateException("rejected", vendor.getStatus());
         }
 
+        workflowService.reject(vendor.getApprovalRequestId(), manager, reason);
+
         vendor.setStatus(VendorStatus.REJECTED);
         vendor = vendorRepository.save(vendor);
 
-        workflowService.reject(vendor.getApprovalRequestId(), manager, reason);
         notificationService.recordAudit("VENDOR", id, "REJECTED", manager, reason);
         notificationService.sendAlert("VENDOR_REJECTED", "EMPLOYEE",
                 "Vendor " + vendor.getName() + " was rejected: " + reason);
