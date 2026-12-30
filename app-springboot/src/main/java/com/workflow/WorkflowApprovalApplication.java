@@ -12,8 +12,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 // ProcureFlow component wiring (com.procureflow) living side by side in this module.
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.workflow", "com.procureflow"})
-@EntityScan(basePackages = {"com.workflow.entity", "com.procureflow.vendor", "com.procureflow.invoice", "com.procureflow.notification"})
-@EnableJpaRepositories(basePackages = {"com.workflow.repository", "com.procureflow.vendor.repository", "com.procureflow.invoice.repository", "com.procureflow.notification.repository"})
+@EntityScan(basePackages = {"com.workflow.entity", "com.procureflow.vendor", "com.procureflow.invoice", "com.procureflow.notification", "com.procureflow.workflow"})
+@EnableJpaRepositories(basePackages = {"com.workflow.repository", "com.procureflow.vendor.repository", "com.procureflow.invoice.repository", "com.procureflow.notification.repository", "com.procureflow.workflow.repository"})
 @EnableJpaAuditing
 @EnableScheduling
 public class WorkflowApprovalApplication {
