@@ -2,6 +2,7 @@ package com.procureflow.purchasing;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "purchase_quotations")
@@ -14,6 +15,17 @@ public class Quotation {
     private Long requisitionId;
     private Long vendorId;
     private BigDecimal unitPrice;
+
+    @Column(name = "expected_delivery_date")
+    private LocalDate expectedDeliveryDate;
+
+    public LocalDate getExpectedDeliveryDate() {
+        return expectedDeliveryDate;
+    }
+
+    public void setExpectedDeliveryDate(LocalDate expectedDeliveryDate) {
+        this.expectedDeliveryDate = expectedDeliveryDate;
+    }
 
     public Quotation() {
     }

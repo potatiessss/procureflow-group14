@@ -18,6 +18,9 @@ public class Requisition {
     private BigDecimal estimatedUnitPrice;
     private String status;
 
+    // Module 5 - Workflow and Approval Engine integration
+    private Long approvalRequestId;
+
     public Requisition() {
     }
 
@@ -75,6 +78,14 @@ public class Requisition {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Long getApprovalRequestId() {
+        return approvalRequestId;
+    }
+
+    public void setApprovalRequestId(Long approvalRequestId) {
+        this.approvalRequestId = approvalRequestId;
     }
 
     public BigDecimal getTotalAmount() {

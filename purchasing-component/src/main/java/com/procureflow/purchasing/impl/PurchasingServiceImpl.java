@@ -10,16 +10,49 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 public class PurchasingServiceImpl implements PurchasingService {
 
     private final PurchasingRepository repository;
-    private final VendorService vendorService;
+    private final Supplier<VendorService> vendors;
+    private final Supplier<PurchasingWorkflow> workflows;
+    private final Supplier<String> currentActor;
 
+    // Resolve services at call time so OSGi can bind and unbind them dynamically.
     public PurchasingServiceImpl(PurchasingRepository repository,
-                                 VendorService vendorService) {
-        this.repository = repository;
-        this.vendorService = vendorService;
+                                 Supplier<VendorService> vendors,
+                                 Supplier<PurchasingWorkflow> workflows,
+                                 Supplier<String> currentActor) {
+        this.repository = Objects.requireNonNull(repository);
+        this.vendors = Objects.requireNonNull(vendors);
+        this.workflows = Objects.requireNonNull(workflows);
+        this.currentActor = Objects.requireNonNull(currentActor);
+    }
+
+    private VendorService vendorService() {
+        VendorService service = vendors.get();
+        if (service == null) {
+            throw new IllegalStateException("VendorService is unavailable");
+        }
+        return service;
+    }
+
+    private PurchasingWorkflow workflow() {
+        PurchasingWorkflow service = workflows.get();
+        if (service == null) {
+            throw new IllegalStateException("Purchasing workflow is unavailable");
+        }
+        return service;
+    }
+
+    private String actor() {
+        String name = currentActor.get();
+        if (name == null || name.isBlank()) {
+            throw new IllegalStateException("A current user is required");
+        }
+        return name;
     }
 
     @Override
@@ -100,7 +133,13 @@ public class PurchasingServiceImpl implements PurchasingService {
         requisition.setEstimatedUnitPrice(estimatedUnitPrice);
         requisition.setStatus("PENDING");
 
-        return repository.saveRequisition(requisition);
+        // The database assigns the requisition ID before Module 5 can link to it.
+        PurchasingWorkflow flow = workflow();
+        String requester = actor();
+        Requisition saved = repository.saveRequisition(requisition);
+        Long approvalId = flow.startApproval(saved.getId(), total, department, requester);
+        saved.setApprovalRequestId(approvalId);
+        return repository.saveRequisition(saved);
     }
 
     // UC2.2 - Compare three vendor quotations
@@ -123,7 +162,7 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         // UC2.2 uses Module 1's public service to fetch approved vendors once.
         Set<Long> approvedVendorIds = new HashSet<>();
-        for (VendorResponse vendor : vendorService.listApprovedVendors()) {
+        for (VendorResponse vendor : vendorService().listApprovedVendors()) {
             if (vendor != null && vendor.status() == VendorStatus.APPROVED) {
                 approvedVendorIds.add(vendor.id());
             }
@@ -140,6 +179,10 @@ public class PurchasingServiceImpl implements PurchasingService {
             if (quotation.getUnitPrice() == null ||
                     quotation.getUnitPrice().signum() <= 0) {
                 throw new IllegalArgumentException("Invalid quotation price");
+            }
+
+            if (quotation.getExpectedDeliveryDate() == null) {
+                throw new IllegalArgumentException("Expected delivery date is required");
             }
 
             if (!approvedVendorIds.contains(quotation.getVendorId())) {
@@ -162,6 +205,7 @@ public class PurchasingServiceImpl implements PurchasingService {
             saved.setRequisitionId(requisitionId);
             saved.setVendorId(quotation.getVendorId());
             saved.setUnitPrice(quotation.getUnitPrice());
+            saved.setExpectedDeliveryDate(quotation.getExpectedDeliveryDate());
 
             saved = repository.saveQuotation(saved);
 
@@ -178,39 +222,30 @@ public class PurchasingServiceImpl implements PurchasingService {
         return bestQuotation;
     }
 
-    // UC2.3 - Approve a quoted requisition and generate its purchase order.
+    // UC2.3 - The existing endpoint requests an order. Only Module 5 approves it.
     @Override
     public PurchaseOrder approveRequisition(Long requisitionId) {
-        return processPurchaseOrder(requisitionId, true);
+        return generatePurchaseOrder(requisitionId);
     }
 
-    // Generate an order for a requisition that was already approved.
     @Override
     public PurchaseOrder generatePurchaseOrder(Long requisitionId) {
-        return processPurchaseOrder(requisitionId, false);
-    }
-
-    private PurchaseOrder processPurchaseOrder(
-            Long requisitionId, boolean approveNow) {
-
         Requisition requisition = getRequisition(requisitionId);
-
-        if (approveNow && !"QUOTED".equals(requisition.getStatus())) {
-            throw new IllegalArgumentException(
-                    "Requisition must have quotations first");
-        }
-
         PurchaseOrder existingOrder =
                 repository.findPurchaseOrderByRequisitionId(requisitionId);
-
         if (existingOrder != null) {
             return existingOrder;
         }
 
-        if (!approveNow && !"APPROVED".equals(requisition.getStatus())) {
-            throw new IllegalArgumentException(
-                    "Requisition is not approved");
+        if (!"QUOTED".equals(requisition.getStatus()) &&
+                !"APPROVED".equals(requisition.getStatus())) {
+            throw new IllegalArgumentException("Requisition must have quotations first");
         }
+
+        // Check the external decision before changing the budget or creating an order.
+        PurchasingWorkflow flow = workflow();
+        String manager = actor();
+        flow.requireApproval(requisition.getApprovalRequestId());
 
         List<Quotation> quotations =
                 repository.findQuotationsByRequisitionId(requisitionId);
@@ -230,7 +265,7 @@ public class PurchasingServiceImpl implements PurchasingService {
         }
 
         // Recheck the selected vendor in case approval changed after quotation.
-        VendorResponse vendor = vendorService.getVendor(
+        VendorResponse vendor = vendorService().getVendor(
                 bestQuotation.getVendorId());
 
         if (vendor == null ||
@@ -248,16 +283,14 @@ public class PurchasingServiceImpl implements PurchasingService {
             throw new IllegalArgumentException("Insufficient budget");
         }
 
-        // Keep the requisition QUOTED if vendor or budget validation fails.
-        if (approveNow) {
-            requisition.setStatus("APPROVED");
-            repository.saveRequisition(requisition);
-        }
-
         PurchaseOrder order = new PurchaseOrder();
 
         order.setRequisitionId(requisitionId);
+        if (bestQuotation.getExpectedDeliveryDate() == null) {
+            throw new IllegalArgumentException("Selected quotation has no expected delivery date");
+        }
         order.setVendorId(bestQuotation.getVendorId());
+        order.setExpectedDeliveryDate(bestQuotation.getExpectedDeliveryDate());
         order.setItemName(requisition.getItemName());
         order.setQuantity(requisition.getQuantity());
         order.setReceivedQuantity(0);
@@ -272,7 +305,9 @@ public class PurchasingServiceImpl implements PurchasingService {
         requisition.setStatus("ORDERED");
         repository.saveRequisition(requisition);
 
-        return repository.savePurchaseOrder(order);
+        PurchaseOrder saved = repository.savePurchaseOrder(order);
+        flow.orderCreated(saved.getId(), requisitionId, manager);
+        return saved;
     }
 
     // UC2.4 - Record goods received
@@ -309,6 +344,17 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         int totalReceived = order.getReceivedQuantity()
                 + receivedQuantity;
+
+        // Report a completed PO once, using the final receipt date.
+        // Resolve the vendor service before changing the in-memory order.
+        if (totalReceived == order.getQuantity()) {
+            if (order.getExpectedDeliveryDate() == null) {
+                throw new IllegalArgumentException(
+                        "Purchase order needs a confirmed expected delivery date");
+            }
+            vendorService().recordDelivery(order.getVendorId(), order.getId(),
+                    order.getExpectedDeliveryDate(), receipt.getReceivedDate());
+        }
 
         order.setReceivedQuantity(totalReceived);
 

@@ -1,10 +1,14 @@
 package com.procureflow.purchasing.controller;
 
 import com.procureflow.purchasing.*;
+import com.workflow.dto.response.UserResponse;
+import com.workflow.service.UserService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,9 +23,14 @@ import java.util.Map;
 public class PurchasingController {
 
     private final PurchasingService service;
+    private final UserService userService;
 
-    public PurchasingController(PurchasingService service) {
+    public PurchasingController(
+            PurchasingService service,
+            UserService userService) {
+
         this.service = service;
+        this.userService = userService;
     }
 
     // Create department budget
@@ -36,18 +45,36 @@ public class PurchasingController {
 
     // View department budget
     @GetMapping("/budgets/{department}")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     public Budget getBudget(@PathVariable String department) {
+
         return service.getBudget(department);
     }
 
-    // UC2.1 - Submit requisition
+    // UC2.1 - Submit Purchase Requisition
     @PostMapping("/requisitions")
     @PreAuthorize("hasRole('EMPLOYEE')")
     public Requisition submitRequisition(
-            @RequestBody RequisitionRequest request) {
+            @RequestBody RequisitionRequest request,
+            Authentication authentication) {
+
+        UserResponse user = userService.getUserByUsername(
+                authentication.getName());
+
+        if (!user.active() || user.id() == null) {
+            throw new AccessDeniedException(
+                    "An active employee account is required");
+        }
+
+        if (request.employeeId() != null &&
+                !request.employeeId().equals(user.id())) {
+
+            throw new AccessDeniedException(
+                    "The employee ID must match the signed-in account");
+        }
 
         return service.submitRequisition(
-                request.employeeId(),
+                user.id(),
                 request.department(),
                 request.itemName(),
                 request.quantity(),
@@ -56,11 +83,13 @@ public class PurchasingController {
 
     // View requisition
     @GetMapping("/requisitions/{id}")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     public Requisition getRequisition(@PathVariable Long id) {
+
         return service.getRequisition(id);
     }
 
-    // UC2.2 - Compare quotations
+    // UC2.2 - Compare Vendor Quotations
     @PostMapping("/requisitions/{id}/quotations")
     @PreAuthorize("hasRole('EMPLOYEE')")
     public Quotation compareQuotations(
@@ -70,15 +99,16 @@ public class PurchasingController {
         return service.compareQuotations(id, quotations);
     }
 
-    // UC2.3 - Approve and generate purchase order
+    // UC2.3 - Generate Purchase Order from Approved Requisition
     @PostMapping("/requisitions/{id}/approve")
     @PreAuthorize("hasRole('MANAGER')")
-    public PurchaseOrder approveRequisition(@PathVariable Long id) {
+    public PurchaseOrder approveRequisition(
+            @PathVariable Long id) {
 
         return service.approveRequisition(id);
     }
 
-    // UC2.4 - Record goods received
+    // UC2.4 - Record Goods Received
     @PostMapping("/orders/{id}/receive")
     @PreAuthorize("hasRole('EMPLOYEE')")
     public GoodsReceipt recordGoodsReceived(
@@ -89,7 +119,7 @@ public class PurchasingController {
                 id, request.receivedQuantity());
     }
 
-    // UC2.5 - Cancel purchase order
+    // UC2.5 - Cancel Purchase Order
     @PostMapping("/orders/{id}/cancel")
     @PreAuthorize("hasRole('MANAGER')")
     public PurchaseOrder cancelPurchaseOrder(
@@ -100,18 +130,24 @@ public class PurchasingController {
 
     // View all purchase orders
     @GetMapping("/orders")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     public List<PurchaseOrder> getAllPurchaseOrders() {
+
         return service.getAllPurchaseOrders();
     }
 
     // View one purchase order
     @GetMapping("/orders/{id}")
-    public PurchaseOrder getPurchaseOrder(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
+    public PurchaseOrder getPurchaseOrder(
+            @PathVariable Long id) {
+
         return service.getPurchaseOrder(id);
     }
 
     // View goods receipts
     @GetMapping("/orders/{id}/receipts")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'ADMIN')")
     public List<GoodsReceipt> getGoodsReceipts(
             @PathVariable Long id) {
 
