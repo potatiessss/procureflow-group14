@@ -45,7 +45,7 @@
                     <bnd><![CDATA[
 Bundle-SymbolicName: com.procureflow.purchasing-component
 Export-Package:
-Import-Package: *
+Import-Package: com.procureflow.purchasing,*
                     ]]></bnd>
                 </configuration>
                 <executions>
