@@ -38,7 +38,7 @@ class CycleTimeCalculator {
     private static final Map<String, Set<String>> FINAL_ACTIONS_BY_REQUEST_TYPE = Map.of(
             "VENDOR", Set.of("APPROVED", "REJECTED", "SUSPENDED", "BLACKLISTED", "REACTIVATED"),
             "REQUISITION", Set.of("ORDERED", "REJECTED", "CANCELLED"),
-            "PURCHASE_ORDER", Set.of("CLOSED", "CANCELLED"),
+            "PURCHASE_ORDER", Set.of("PURCHASE_ORDER_CREATED", "CLOSED", "CANCELLED"),
             "INVOICE", Set.of("PAID", "REJECTED", "PAYMENT_RECORDED", "MISMATCH_REJECTED"),
             "PAYMENT", Set.of("PAID", "CANCELLED"),
             "APPROVAL_REQUEST", Set.of("APPROVED", "REJECTED"));
@@ -114,9 +114,15 @@ class CycleTimeCalculator {
     // Puts the entries of the same request together, for example all entries of VENDOR 1.
     private Collection<List<AuditEntry>> groupByRequest(List<AuditEntry> auditEntries) {
         return auditEntries.stream()
+                .filter(entry -> !isApprovalSetting(entry))
                 .collect(Collectors.groupingBy(entry -> entry.entityType() + "#" + entry.entityId(),
                         LinkedHashMap::new, Collectors.toList()))
                 .values();
+    }
+
+    // Module 5 also records its approval rules and delegations. They are settings, not requests.
+    private boolean isApprovalSetting(AuditEntry entry) {
+        return entry.entityType().equals("APPROVAL_RULE") || entry.entityType().equals("DELEGATION");
     }
 
     // Finds the position of the action that finished the request, or NOT_FINISHED.
