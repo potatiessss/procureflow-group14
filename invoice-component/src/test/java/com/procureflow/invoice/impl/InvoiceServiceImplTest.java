@@ -10,6 +10,8 @@ import com.procureflow.invoice.PaymentStatus;
 import com.procureflow.invoice.RecordPaymentRequest;
 import com.procureflow.invoice.SchedulePaymentRequest;
 import com.procureflow.invoice.ThreeWayMatchRequest;
+import com.procureflow.notification.AuditEntry;
+import com.procureflow.notification.NotificationService;
 import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorPerformanceReport;
 import com.procureflow.vendor.VendorRating;
@@ -34,14 +36,17 @@ class InvoiceServiceImplTest {
 
     private InvoiceServiceImpl service;
     private StubVendorService vendorService;
+    private StubNotificationService notificationService;
 
     @BeforeEach
     void setUp() {
         vendorService = new StubVendorService(VendorStatus.APPROVED);
+        notificationService = new StubNotificationService();
         service = new InvoiceServiceImpl(
                 new InMemoryInvoiceRepository(),
                 new InMemoryPaymentRepository(),
-                vendorService);
+                vendorService,
+                notificationService);
     }
 
     private InvoiceCaptureRequest validCaptureRequest(String invoiceNumber) {
@@ -152,6 +157,8 @@ class InvoiceServiceImplTest {
         assertEquals(InvoiceStatus.MISMATCH_FLAGGED, bothResult.getStatus());
         assertEquals(MatchStatus.MISMATCH_BOTH, bothResult.getMatchStatus());
         assertEquals(3, vendorService.getRecordedMismatches().size());
+        assertEquals(3, notificationService.getSentAlerts().size());
+        assertEquals("INVOICE_MISMATCH:MANAGER", notificationService.getSentAlerts().get(0));
     }
 
     @Test
@@ -170,6 +177,10 @@ class InvoiceServiceImplTest {
         Invoice rejected = service.resolveMismatch(
                 inv2.getId(), new MismatchResolutionRequest(false, "Vendor overcharged"));
         assertEquals(InvoiceStatus.REJECTED, rejected.getStatus());
+
+        assertEquals(2, notificationService.getRecordedAudits().size());
+        assertEquals("INVOICE:" + inv1.getId() + ":MISMATCH_RESOLVED", notificationService.getRecordedAudits().get(0));
+        assertEquals("INVOICE:" + inv2.getId() + ":MISMATCH_REJECTED", notificationService.getRecordedAudits().get(1));
     }
 
     @Test
@@ -201,6 +212,8 @@ class InvoiceServiceImplTest {
         assertEquals("TXN-998877", paid.getPaymentReference());
         assertNotNull(paid.getPaidAt());
         assertEquals(InvoiceStatus.PAID, service.getInvoice(captured.getId()).getStatus());
+        assertEquals(List.of("INVOICE:" + captured.getId() + ":PAYMENT_RECORDED"),
+                notificationService.getRecordedAudits());
     }
 
     @Test
@@ -232,6 +245,34 @@ class InvoiceServiceImplTest {
         service.recordPayment(scheduled.getId(), new RecordPaymentRequest("TXN-111"));
         assertThrows(IllegalStateException.class,
                 () -> service.recordPayment(scheduled.getId(), new RecordPaymentRequest("TXN-222")));
+    }
+
+    private static class StubNotificationService implements NotificationService {
+        private final List<String> sentAlerts = new ArrayList<>();
+        private final List<String> recordedAudits = new ArrayList<>();
+
+        List<String> getSentAlerts() {
+            return sentAlerts;
+        }
+
+        List<String> getRecordedAudits() {
+            return recordedAudits;
+        }
+
+        @Override
+        public void sendAlert(String eventType, String recipientRole, String message) {
+            sentAlerts.add(eventType + ":" + recipientRole);
+        }
+
+        @Override
+        public void recordAudit(String entityType, Long entityId, String action, String actor, String detail) {
+            recordedAudits.add(entityType + ":" + entityId + ":" + action);
+        }
+
+        @Override
+        public List<AuditEntry> getAuditTrail(String entityType, Long entityId) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private static class StubVendorService implements VendorService {

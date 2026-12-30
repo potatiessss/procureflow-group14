@@ -1,12 +1,18 @@
 package com.procureflow.invoice;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procureflow.notification.AuditEntry;
+import com.procureflow.notification.NotificationService;
+import com.procureflow.notification.UserNotification;
 import com.procureflow.vendor.DocumentType;
 import com.procureflow.vendor.VendorDocument;
 import com.procureflow.vendor.VendorRequest;
 import com.procureflow.vendor.VendorResponse;
 import com.procureflow.vendor.VendorService;
 import com.workflow.WorkflowApprovalApplication;
+import com.workflow.entity.User;
+import com.workflow.enums.Role;
+import com.workflow.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,6 +42,8 @@ class InvoiceIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private VendorService vendorService;
+    @Autowired private NotificationService notificationService;
+    @Autowired private UserRepository userRepository;
 
     private Long createApprovedVendor(String regNo) {
         List<VendorDocument> docs = List.of(
@@ -111,6 +120,10 @@ class InvoiceIntegrationTest {
         mockMvc.perform(get("/api/invoices/" + invoiceId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAID"));
+
+        List<AuditEntry> trail = notificationService.getAuditTrail("INVOICE", invoiceId);
+        assertEquals(1, trail.size());
+        assertEquals("PAYMENT_RECORDED", trail.get(0).action());
     }
 
     @Test
@@ -118,6 +131,15 @@ class InvoiceIntegrationTest {
     @DisplayName("Should flag mismatch and allow manager override resolution")
     void shouldFlagAndResolveMismatch() throws Exception {
         Long vendorId = createApprovedVendor("INV-REG-200");
+        if (!userRepository.existsByUsername("inv.manager")) {
+            userRepository.save(User.builder()
+                    .username("inv.manager")
+                    .email("inv.manager@example.com")
+                    .password("not-used")
+                    .fullName("inv.manager")
+                    .role(Role.MANAGER)
+                    .build());
+        }
 
         InvoiceCaptureRequest captureRequest = new InvoiceCaptureRequest(
                 "INV-IT-002",
@@ -144,6 +166,11 @@ class InvoiceIntegrationTest {
                 .andExpect(jsonPath("$.status").value("MISMATCH_FLAGGED"))
                 .andExpect(jsonPath("$.matchStatus").value("MISMATCH_PRICE"));
 
+        List<UserNotification> alerts = notificationService.getNotifications("inv.manager");
+        assertEquals(true, alerts.stream().anyMatch(
+                alert -> "INVOICE_MISMATCH".equals(alert.eventType())
+                        && alert.message().contains("INV-IT-002")));
+
         mockMvc.perform(post("/api/invoices/" + invoiceId + "/resolve-mismatch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
@@ -151,6 +178,10 @@ class InvoiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("MATCHED"))
                 .andExpect(jsonPath("$.matchStatus").value("RESOLVED"));
+
+        List<AuditEntry> trail = notificationService.getAuditTrail("INVOICE", invoiceId);
+        assertEquals(1, trail.size());
+        assertEquals("MISMATCH_RESOLVED", trail.get(0).action());
     }
 
     @Test
