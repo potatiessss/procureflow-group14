@@ -65,6 +65,9 @@ class PurchasingServiceImplTest {
         Long approvalId = service.getRequisition(req.getId()).getApprovalRequestId();
         assertNotNull(approvalId);
         assertEquals(ApprovalStatus.PENDING, services.getStatus(approvalId));
+        assertEquals(List.of("REQUISITION_SUBMITTED|MANAGER|Purchase requisition #"
+                + req.getId() + " submitted for approval"), services.alerts);
+        assertTrue(services.getAuditTrail("REQUISITION", req.getId()).isEmpty());
     }
 
     // TC-P02
@@ -72,6 +75,7 @@ class PurchasingServiceImplTest {
     void testInsufficientBudget() {
         assertThrows(IllegalArgumentException.class, () ->
                 service.submitRequisition(1L, "IT", "Laptop", 5, new BigDecimal("2500")));
+        assertTrue(services.alerts.isEmpty());
     }
 
     // TC-P03
@@ -123,7 +127,8 @@ class PurchasingServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> service.approveRequisition(id));
         assertEquals("QUOTED", service.getRequisition(id).getStatus());
         assertTrue(service.getAllPurchaseOrders().isEmpty());
-        assertTrue(services.alerts.isEmpty());
+        assertEquals(1, services.alerts.size());
+        assertTrue(services.alerts.get(0).startsWith("REQUISITION_SUBMITTED|MANAGER|"));
         assertEquals(new BigDecimal("10000"), service.getBudget("IT").getAvailableBudget());
     }
 
@@ -146,8 +151,8 @@ class PurchasingServiceImplTest {
         var audits = services.getAuditTrail("PURCHASE_ORDER", first.getId());
         assertEquals(1, audits.size());
         assertEquals("manager01", audits.get(0).actor());
-        assertEquals(1, services.alerts.size());
-        assertTrue(services.alerts.get(0).startsWith("PURCHASE_ORDER_CREATED|EMPLOYEE|"));
+        assertEquals(2, services.alerts.size());
+        assertTrue(services.alerts.get(1).startsWith("PURCHASE_ORDER_CREATED|EMPLOYEE|"));
     }
 
     // TC-P15

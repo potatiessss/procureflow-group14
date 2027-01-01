@@ -139,7 +139,9 @@ public class PurchasingServiceImpl implements PurchasingService {
         Requisition saved = repository.saveRequisition(requisition);
         Long approvalId = flow.startApproval(saved.getId(), total, department, requester);
         saved.setApprovalRequestId(approvalId);
-        return repository.saveRequisition(saved);
+        Requisition submitted = repository.saveRequisition(saved);
+        flow.requisitionSubmitted(submitted.getId());
+        return submitted;
     }
 
     // UC2.2 - Compare three vendor quotations
@@ -390,6 +392,8 @@ public class PurchasingServiceImpl implements PurchasingService {
 
         Budget budget = getBudget(requisition.getDepartment());
 
+        PurchasingWorkflow flow = workflow();
+        String manager = actor();
         BigDecimal newBudget = budget.getAvailableBudget()
                 .add(order.getTotalAmount());
 
@@ -400,8 +404,9 @@ public class PurchasingServiceImpl implements PurchasingService {
         repository.saveRequisition(requisition);
 
         order.setStatus("CANCELLED");
-
-        return repository.savePurchaseOrder(order);
+        PurchaseOrder cancelled = repository.savePurchaseOrder(order);
+        flow.orderCancelled(cancelled.getId(), manager);
+        return cancelled;
     }
 
     @Override

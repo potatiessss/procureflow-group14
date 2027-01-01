@@ -61,6 +61,11 @@ class CancelPurchaseOrderTest {
     void testCancelOrder() {
         PurchaseOrder cancelled = service.cancelPurchaseOrder(order.getId());
         assertEquals("CANCELLED", cancelled.getStatus());
+        var trail = services.getAuditTrail("PURCHASE_ORDER", order.getId());
+        assertEquals(2, trail.size());
+        assertEquals("CANCELLED", trail.get(1).action());
+        assertEquals("manager01", trail.get(1).actor());
+        assertTrue(services.getAuditTrail("REQUISITION", order.getRequisitionId()).isEmpty());
         assertEquals(new BigDecimal("10000"), service.getBudget("IT").getAvailableBudget());
         assertEquals("CANCELLED", service.getRequisition(order.getRequisitionId()).getStatus());
     }
@@ -70,6 +75,7 @@ class CancelPurchaseOrderTest {
     void testCancelAfterDelivery() {
         service.recordGoodsReceived(order.getId(), 1);
         assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(order.getId()));
+        assertEquals(1, services.getAuditTrail("PURCHASE_ORDER", order.getId()).size());
         assertEquals(new BigDecimal("5600"), service.getBudget("IT").getAvailableBudget());
     }
 
@@ -79,5 +85,6 @@ class CancelPurchaseOrderTest {
         service.cancelPurchaseOrder(order.getId());
         assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(order.getId()));
         assertEquals(new BigDecimal("10000"), service.getBudget("IT").getAvailableBudget());
+        assertEquals(2, services.getAuditTrail("PURCHASE_ORDER", order.getId()).size());
     }
 }
