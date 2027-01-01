@@ -288,6 +288,34 @@ class NotificationServiceImplTest {
     }
 
     @Test
+    void getCycleTimeReport_approvalRulesAndDelegations_areNotCountedAsRequests() {
+        LocalDateTime firstStepAt = LocalDateTime.of(2026, 12, 5, 8, 0);
+        recordAuditAt(firstStepAt, "VENDOR", 1L, "REGISTERED");
+        recordAuditAt(firstStepAt.plusHours(2), "VENDOR", 1L, "APPROVED");
+        recordAuditAt(firstStepAt, "APPROVAL_RULE", 1L, "CREATED");
+        recordAuditAt(firstStepAt.plusHours(9), "APPROVAL_RULE", 1L, "UPDATED");
+        recordAuditAt(firstStepAt, "DELEGATION", 1L, "CREATED");
+
+        CycleTimeReport report = service.getCycleTimeReport(DECEMBER_1, DECEMBER_31);
+
+        assertEquals(1, report.stages().size());
+        assertEquals("VENDOR: REGISTERED to APPROVED", report.bottleneckStage());
+        assertEquals(1, report.requestsCompleted());
+        assertEquals(0, report.requestsInProgress());
+    }
+
+    @Test
+    void getCycleTimeReport_createdPurchaseOrder_countsAsCompleted() {
+        recordAuditAt(LocalDateTime.of(2026, 12, 5, 8, 0), "PURCHASE_ORDER", 1L, "PURCHASE_ORDER_CREATED");
+
+        CycleTimeReport report = service.getCycleTimeReport(DECEMBER_1, DECEMBER_31, "PURCHASE_ORDER");
+
+        assertFalse(report.noActivity());
+        assertEquals(1, report.requestsCompleted());
+        assertEquals(0, report.requestsInProgress());
+    }
+
+    @Test
     void getCycleTimeReport_requestTypeGiven_usesOnlyThatType() {
         LocalDateTime firstStepAt = LocalDateTime.of(2026, 12, 5, 8, 0);
         recordAuditAt(firstStepAt, "VENDOR", 1L, "REGISTERED");
