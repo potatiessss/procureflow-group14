@@ -37,6 +37,16 @@ public class PurchasingWorkflow {
         return approvalId;
     }
 
+    public void requisitionSubmitted(Long requisitionId) {
+        notifications.sendAlert("REQUISITION_SUBMITTED", "MANAGER",
+                "Purchase requisition #" + requisitionId + " submitted for approval");
+    }
+
+    public void orderCancelled(Long orderId, String actor) {
+        notifications.recordAudit("PURCHASE_ORDER", orderId, "CANCELLED", actor,
+                "Purchase order #" + orderId + " cancelled");
+    }
+
     // UC2.3 - Verify workflow approval
     public void requireApproval(Long approvalId) {
 
