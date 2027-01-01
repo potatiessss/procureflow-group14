@@ -2,24 +2,38 @@
 
 **Owner:** Tiew Yi Xu
 **Module:** 4 - Notification, Audit & Process Analytics
-**Status:** Modified from the base app (not yet implemented - placeholder only)
+**Status:** Built, modified from the base app's approval history
 
 ## Use cases
 
-- Rule-based alerts at each stage
-- Pending task reminders
-- Audit trail per request
-- Cycle-time and bottleneck dashboard
-- Scheduled monthly report export
+- UC4.1 Rule-based alerts at each stage
+- UC4.2 Pending task reminders
+- UC4.3 Record audit trail
+- UC4.4 View audit trail of a request
+- UC4.5 Cycle-time and bottleneck dashboard
+- UC4.6 Scheduled monthly report export
 
-## How to build this out
+Other modules call this module only through `NotificationService` (`sendAlert`, `recordAudit`, `getAuditTrail`, `sendReminder`).
 
-Copy the pattern from `vendor-component`. This module also has a head start in `app-springboot`'s legacy `com.workflow` package - `ApprovalHistory` is already an audit trail for the base app's workflow, so it's a good reference when designing the audit entities here.
+## Spring Boot endpoints
 
-1. Agree the `NotificationService` method signatures with the group, then fill them in at `base-library/src/main/java/com/procureflow/notification/NotificationService.java` (currently an empty interface with a TODO).
-2. Add the entities/DTOs this module needs to `base-library` (e.g. `AuditEntry`, `Alert`).
-3. In this module, add a `NotificationRepository` interface, an `InMemoryNotificationRepository`, a `NotificationServiceImpl` with the real business rules, and JUnit 5 tests.
-4. Add an OSGi wrapper under `com.procureflow.notification.osgi` (`@Component(service = NotificationService.class)`).
-5. Wire it into `app-springboot` (a `@Configuration` class + a `@RestController`) and into `app-osgi` (add this module as a dependency so its bundle gets picked up by the launcher).
+All under `/api/notifications`.
 
-Please announce any changes to `base-library` in the group chat first - other members depend on it too.
+| Method | Path | Use case | Role |
+|---|---|---|---|
+| GET | `/` | My notifications (UC4.1) | any logged-in user |
+| POST | `/{alertId}/read` | Mark an alert as read (UC4.1) | any logged-in user |
+| POST | `/rules` | Add or change an alert rule (UC4.1) | ADMIN |
+| GET | `/audit/{entityType}/{entityId}` | Audit trail of one request (UC4.4) | any logged-in user, employees see only their own |
+| GET | `/dashboard` | Cycle-time dashboard (UC4.5) | MANAGER, ADMIN |
+| POST | `/reports/{month}` | Export a monthly report as PDF (UC4.6) | ADMIN |
+| GET | `/reports` | List saved reports (UC4.6) | MANAGER, ADMIN |
+| GET | `/reports/{month}` | Download a saved report (UC4.6) | MANAGER, ADMIN |
+
+`MonthlyReportScheduler` exports the previous month at 12:30 a.m. on the first day of every month.
+
+## Gogo commands
+
+Scope `notification`: `alert`, `rule`, `list`, `read`, `remind`, `record`, `audit`, `dashboard`, `report`.
+
+The OSGi version keeps its data in memory and has no PDF library, so `notification:report` prints the report in the shell.
