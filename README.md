@@ -11,15 +11,17 @@ The same business logic is implemented **once**, in plain Java, and wrapped two 
 
 This project started from [DeepsanBhandari/workflow-approval-system](https://github.com/DeepsanBhandari/workflow-approval-system), an approved base app with JWT auth, roles (Employee/Manager/Admin), a multi-level approval workflow and an audit trail. That code now lives inside `app-springboot` under its original package, `com.workflow` (see [Why we kept `com.workflow`](#why-we-kept-comworkflow) below). All credit for that original implementation goes to its author.
 
-On top of that base, five modules are being added, one per group member:
+On top of that base, five modules were added, one per group member:
 
 | # | Module | Owner | Status |
 |---|--------|-------|--------|
-| 1 | Vendor Management | Melissa (group leader) | **Built** - full implementation, reference pattern |
-| 2 | Purchase Requisition & Ordering | Saufi Husna | Placeholder |
-| 3 | Invoice Matching & Payment | Ng Yu Heng | Placeholder |
-| 4 | Notification, Audit & Process Analytics | Tiew Yi Xu | Placeholder (modified from base app) |
+| 1 | Vendor Management | Melissa (group leader) | **Built** (new) |
+| 2 | Purchase Requisition & Ordering | Saufi Husna | **Built** (new) |
+| 3 | Invoice Matching & Payment | Ng Yu Heng | **Built** (new) |
+| 4 | Notification, Audit & Process Analytics | Tiew Yi Xu | **Built** (modified from base app) |
 | 5 | Workflow & Approval Engine | Aysheh Ahmad | **Built** (modified from base app) |
+
+All five modules are merged into `master` and work together in both the Spring Boot and the OSGi versions.
 
 ## Structure
 
@@ -27,11 +29,11 @@ On top of that base, five modules are being added, one per group member:
 procureflow/
 ├── pom.xml                   parent POM: Java 17, dependency/plugin versions, lists all modules
 ├── base-library/             shared entities, enums, DTOs and service INTERFACES only - plain Java
-├── vendor-component/         Module 1: Vendor Management (built - copy this pattern)
-├── purchasing-component/     Module 2: Purchase Requisition & Ordering (placeholder)
-├── invoice-component/        Module 3: Invoice Matching & Payment (placeholder)
-├── notification-component/   Module 4: Notification, Audit & Process Analytics (placeholder)
-├── workflow-component/       Module 5: Workflow & Approval Engine (built)
+├── vendor-component/         Module 1: Vendor Management
+├── purchasing-component/     Module 2: Purchase Requisition & Ordering
+├── invoice-component/        Module 3: Invoice Matching & Payment
+├── notification-component/   Module 4: Notification, Audit & Process Analytics
+├── workflow-component/       Module 5: Workflow & Approval Engine
 ├── app-springboot/           Spring Boot app: the base app (com.workflow) + Spring wiring for the components
 ├── app-osgi/                 OSGi launcher: embeds Apache Felix, installs/starts the bundles
 ├── docker-compose.yml        PostgreSQL for the Spring Boot version
@@ -60,7 +62,7 @@ Walk through `vendor-component` + the Vendor wiring in `app-springboot`/`app-osg
 mvn clean install
 ```
 
-This compiles all 8 modules and runs every test (business-rule unit tests in `vendor-component`, the base app's existing tests, and a Vendor integration test - all green with no Docker needed, since tests use an in-memory H2 database).
+This compiles every Maven module and runs every test: the business-rule unit tests in each `*-component`, the base app's existing tests, and an integration test for each module in `app-springboot`. No Docker is needed for the tests, since they use an in-memory H2 database.
 
 ## Run the Spring Boot version
 
@@ -95,7 +97,7 @@ All live under `/api/vendors`, alongside the original `/api/auth`, `/api/users` 
 
 A suspended vendor whose end date has passed is reactivated automatically by a daily `@Scheduled` job (`VendorSuspensionScheduler`), not just when `/reactivate` is called manually.
 
-Until Module 5 (Workflow) and Module 4 (Notification) exist as real Spring beans, `VendorFallbackConfig` wires in-memory fallbacks for `WorkflowService`/`NotificationService` via `@ConditionalOnMissingBean` - vendor registration still raises an approval request id and logs alerts/audit entries, just without a real backing module. Once those modules add their own `@Configuration` with a real bean, the fallback switches off automatically.
+`VendorFallbackConfig` has in-memory fallbacks for `WorkflowService` and `NotificationService` marked `@ConditionalOnMissingBean`. They were used while Modules 4 and 5 were being built. Now that both modules provide a real `@Primary` bean, the fallbacks are switched off.
 
 ### Module 5 (Workflow) endpoints
 
@@ -117,7 +119,18 @@ All live under `/api/approvals`. The original `/api/workflows` endpoints still w
 
 Default rules are added when the rules table is empty: a requisition below RM 5,000 needs a manager, from RM 5,000 it needs a manager and then an administrator, and a vendor needs a manager. `EscalationScheduler` runs the overdue check every hour.
 
-Vendors that were PENDING before Module 5 was merged have an approval id from the old in-memory fallback, which the real module does not know. Start with a fresh database (`docker compose down -v`) after merging.
+If you ran the app before all five modules were merged, start with a fresh database (`docker compose down -v`), because older rows may point to approval ids that no longer exist.
+
+### Endpoints of the other modules
+
+Each module documents its own endpoints and Gogo commands in the README inside its folder.
+
+| Module | Base path | Details |
+|---|---|---|
+| 2 Purchasing | `/api/purchasing` | `purchasing-component/README.md` |
+| 3 Invoice | `/api/invoices` | `invoice-component/README.md` |
+| 4 Notification | `/api/notifications` | `notification-component/README.md` |
+| 5 Workflow | `/api/approvals` | the table above and `workflow-component/README.md` |
 
 ### Demo script (Spring Boot)
 
@@ -140,7 +153,7 @@ cd app-osgi
 java -jar target/app-osgi.jar target/bundles
 ```
 
-This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and all 5 component bundles, starts them all, and drops you into an interactive Gogo shell. Modules 2-5 are still placeholders with no components of their own, but they're already real, installable OSGi bundles via `bnd-maven-plugin`, so all 5 members show up `ACTIVE` - only `vendor-component` registers an actual service so far. Useful commands:
+This embeds Apache Felix, installs Felix SCR, the Gogo shell, `base-library` and all 5 component bundles, starts them all, and drops you into an interactive Gogo shell. Each component bundle registers its own service and its own Gogo commands, with the scopes `vendor`, `purchasing`, `invoice`, `notification` and `workflow`. Useful commands:
 
 - `lb` - list all bundles and confirm they're `ACTIVE`
 - `scr:list` - list Declarative Services components and confirm `VendorServiceComponent` is `ACTIVE`
@@ -225,7 +238,7 @@ Most of these are things that compile fine but break once all modules are merged
 - **Package names in your component** - only use sub-packages like `com.procureflow.<module>.impl` and `com.procureflow.<module>.osgi`. `com.procureflow.<module>` itself belongs to base-library. If your component has a class in that package too, OSGi treats it as private to your bundle and stops importing it, so your interface class can't be found at runtime (NoClassDefFoundError).
 - **Entities live in base-library**, in your module's package (same as `com.procureflow.vendor.Vendor`). Repositories and adapters live in `app-springboot` under `com.procureflow.<module>.repository`.
 - **Register your packages** in `WorkflowApprovalApplication`: add `com.procureflow.<module>` to `@EntityScan` and `com.procureflow.<module>.repository` to `@EnableJpaRepositories`. Without this your tables and repositories are silently ignored.
-- **Add your component to `app-springboot/pom.xml`** (copy the `vendor-component` dependency block). Right now only vendor and invoice are there.
+- **Add your component to `app-springboot/pom.xml`** (copy the `vendor-component` dependency block).
 - **Table names** - don't reuse `users`, `workflows`, `approval_steps` or `approval_history`; `com.workflow` owns them.
 - **base-library interfaces** - only add methods. `sendAlert`, `recordAudit`, `getAuditTrail`, `startApproval`, `getStatus`, `approve` and `reject` are already called by Vendor and Invoice, so their signatures must not change.
 - **Approvals** - Vendor saves the id returned by `startApproval()` on the vendor, and later calls `approve(id, ...)` / `reject(id, ...)` with that same id when the manager decides. Module 5 must keep that working (return a real id, accept `VENDOR_ONBOARDING` and `PURCHASE_REQUISITION`). Module 2 should do the same: save the id on the requisition and check `getStatus(id)` is approved before generating the PO.
@@ -248,6 +261,7 @@ The brief allowed either keeping the base app's original package (`com.workflow`
 ## Known limitations
 
 - The OSGi version uses in-memory repositories, not PostgreSQL - deliberate, see above.
-- Modules 2 and 3 are still placeholders (empty interface + README describing their use cases). Module 1's `/deliveries` and `/mismatches` endpoints (Spring Boot) and the automatic delivery recording in `vendor:rate` (OSGi) exist so that integration can be demoed before those modules are built.
-- Vendor depends on their interfaces (`NotificationService`, `WorkflowService`) only - in Spring Boot, `VendorFallbackConfig` supplies in-memory fallback beans until real ones exist; in OSGi, the `@Reference`s are optional/dynamic so the Vendor bundle runs with or without those bundles installed.
+- Module 1's `/deliveries` and `/mismatches` endpoints (Spring Boot) and the automatic delivery recording in `vendor:rate` (OSGi) are still there, so Module 1 can be demoed on its own. In the full flow, Module 2 records deliveries and Module 3 records mismatches.
+- Modules only depend on each other's interfaces. In OSGi, the `@Reference`s are optional and dynamic, so each bundle runs with or without the others installed.
+- The OSGi version has no PDF library installed, so the monthly report of Module 4 is printed in the shell instead.
 - Vendor endpoints are locked down by role (see the table above) via `@PreAuthorize` on `VendorController`.
